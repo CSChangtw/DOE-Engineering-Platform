@@ -1,5 +1,7 @@
 from fastapi import APIRouter
 
+from app.doe_engine.registry import list_methods
+
 router = APIRouter()
 
 
@@ -10,19 +12,10 @@ def health():
 
 @router.get("/capabilities", tags=["system"])
 def capabilities():
+    methods = list_methods()
     return {
-        "stage": "phase-1-scaffold",
-        "design_methods": [
-            "D01_full_factorial",
-            "D02_fractional_factorial",
-            "D03_taguchi",
-            "D04_orthogonal_regression",
-            "D05_polynomial_regression",
-            "D06_mixture",
-            "D07_uniform",
-            "D08_rsm",
-            "D09_box_behnken",
-            "D10_central_composite",
-        ],
-        "implementation_status": "interfaces_only",
+        "stage": "phase-2-core-engines",
+        "design_methods": [f"{m['id']}_{m['module']}" for m in methods],
+        "available_methods": [m["id"] for m in methods if m["status"] == "available"],
+        "implementation_status": "partial",
     }
