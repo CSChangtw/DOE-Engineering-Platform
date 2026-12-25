@@ -1,4 +1,3 @@
-from datetime import UTC
 from typing import Any
 
 from fastapi import APIRouter
@@ -6,6 +5,7 @@ from sqlalchemy import select
 
 from app.api.deps import Limit, Offset, SessionDep
 from app.api.ids import get_by_public_id, public_id
+from app.db.base import as_utc
 from app.doe_engine.assembly import ENGINE_VERSION
 from app.doe_engine.base import DesignRequest
 from app.doe_engine.errors import DOEError
@@ -27,9 +27,6 @@ _RUN_FIELDS = tuple(RunRead.model_fields)
 
 
 def _summary_fields(design: Design) -> dict[str, Any]:
-    created_at = design.created_at
-    if created_at.tzinfo is None:  # SQLite drops the time zone; values are stored in UTC
-        created_at = created_at.replace(tzinfo=UTC)
     return {
         "design_id": public_id(Design, design.id),
         "project_id": public_id(Project, design.project_id),
@@ -38,7 +35,7 @@ def _summary_fields(design: Design) -> dict[str, Any]:
         "design_size": design.design_size,
         "random_seed": design.details["random_seed"],
         "engine_version": design.engine_version,
-        "created_at": created_at,
+        "created_at": as_utc(design.created_at),
     }
 
 

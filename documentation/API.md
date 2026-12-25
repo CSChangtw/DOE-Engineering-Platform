@@ -15,6 +15,8 @@
 
 專案與設計清單可用 `limit`（預設 50，最大 200）與 `offset` 分頁。
 
+試驗數據與統計分析的端點見 `ANALYSIS.md`。
+
 ## 範例
 
 ```bash
@@ -42,7 +44,7 @@ curl -X POST $B/designs/DSN-0001/validate
 | 代碼 | HTTP | 說明 |
 |---|---|---|
 | `DOE_NOT_FOUND` | 404 | 找不到資料或路徑 |
-| `DOE_CONFLICT` | 409 | 專案中已有同名因子 |
+| `DOE_CONFLICT` | 409 | 與既有資料衝突，例如同名因子或重複的試體數據 |
 | `DOE_INTERNAL_ERROR` | 500 | 未預期的錯誤，可用 `request_id` 對照伺服器紀錄 |
 
 其餘 DOE 錯誤為 422。

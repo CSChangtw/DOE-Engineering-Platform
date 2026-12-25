@@ -1,0 +1,112 @@
+from typing import Any
+
+from fastapi import APIRouter
+from sqlalchemy import select
+
+from app.api.deps import Limit, Offset, SessionDep
+from app.api.ids import get_by_public_id, public_id
+from app.db.base import as_utc
+from app.doe_engine.errors import DOEError
+from app.models import Analysis, Design, Project, ResponseValue
+from app.schemas.analysis import AnalysisCreate, AnalysisOptions, AnalysisRead, AnalysisSummary
+from app.services.analysis import analyse, batch_observations, select_age, trace
+from app.services.responses import fetch, responses_query
+
+router = APIRouter(prefix="/analysis", tags=["analysis"])
+
+
+def _summary_fields(analysis: Analysis) -> dict[str, Any]:
+    return {
+        "analysis_id": public_id(Analysis, analysis.id),
+        "design_id": public_id(Design, analysis.design_id),
+        "response": analysis.response,
+        "age_days": analysis.age_days,
+        "created_at": as_utc(analysis.created_at),
+    }
+
+
+def _read(analysis: Analysis) -> AnalysisRead:
+    return AnalysisRead(
+        **_summary_fields(analysis),
+        request=analysis.request,
+        trace=analysis.trace,
+        data=analysis.data,
+        result=analysis.result,
+    )
+
+
+def _drop_sections(result: dict[str, Any], options: AnalysisOptions) -> None:
+    if not options.anova:
+        del result["anova"]
+    if not options.lack_of_fit:
+        del result["lack_of_fit"]
+    if not options.cross_validation:
+        del result["cross_validation"]
+    if not options.residual_diagnostics:
+        del result["diagnostics"]
+    if not options.vif:
+        for coefficient in result["coefficients"]:
+            del coefficient["vif"]
+
+
+@router.post("", status_code=201)
+def create_analysis(body: AnalysisCreate, session: SessionDep) -> AnalysisRead:
+    design = get_by_public_id(session, Design, body.design_id)
+    if body.project_id not in (None, public_id(Project, design.project_id)):
+        raise DOEError("DOE_INVALID_INPUT", "設計不屬於指定的專案。", project_id=body.project_id)
+    query = responses_query(design).where(ResponseValue.name == body.response)
+    rows = fetch(session, query)
+    age_days = select_age(rows, body.age_days)
+    rows = [row for row in rows if row.response.age_days == age_days]
+
+    excluded = {item.response_id for item in body.exclude}
+    unknown = excluded - {public_id(ResponseValue, row.response.id) for row in rows}
+    if unknown:
+        raise DOEError(
+            "DOE_INVALID_INPUT", "排除的數據不在此次分析範圍內。", response_ids=sorted(unknown)
+        )
+    rows = [row for row in rows if public_id(ResponseValue, row.response.id) not in excluded]
+    if not rows:
+        raise DOEError("DOE_INVALID_INPUT", "所有數據都被排除，無法分析。")
+
+    observations = batch_observations(rows)
+    for observation in observations:
+        for specimen in observation["specimens"]:
+            specimen["response_id"] = public_id(ResponseValue, specimen["response_id"])
+    result = analyse(
+        design,
+        observations,
+        quadratic=body.model.type == "quadratic",
+        interactions=body.model.include_interactions,
+    )
+    if excluded:
+        result["warnings"].append(f"依使用者指定排除 {len(excluded)} 筆數據，原因見 request。")
+    _drop_sections(result, body.analysis_options)
+
+    analysis = Analysis(
+        design_id=design.id,
+        response=body.response,
+        age_days=age_days,
+        request=body.model_dump(),
+        trace=trace(design, observations),
+        data=observations,
+        result=result,
+    )
+    session.add(analysis)
+    session.commit()
+    return _read(analysis)
+
+
+@router.get("")
+def list_analyses(
+    design_id: str, session: SessionDep, limit: Limit = 50, offset: Offset = 0
+) -> list[AnalysisSummary]:
+    design = get_by_public_id(session, Design, design_id)
+    query = select(Analysis).where(Analysis.design_id == design.id).order_by(Analysis.id)
+    analyses = session.scalars(query.limit(limit).offset(offset))
+    return [AnalysisSummary(**_summary_fields(analysis)) for analysis in analyses]
+
+
+@router.get("/{analysis_id}")
+def get_analysis(analysis_id: str, session: SessionDep) -> AnalysisRead:
+    return _read(get_by_public_id(session, Analysis, analysis_id))

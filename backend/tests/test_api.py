@@ -1,51 +1,15 @@
 import pytest
-from fastapi.testclient import TestClient
 from sqlalchemy import delete, update
 from sqlalchemy.orm import Session
 
-from app.db.session import get_session, init_db, make_engine
+from app.db.session import get_session
 from app.main import app
 from app.models import DesignRun
+from tests.helpers import fails, ok
 
 WB = {"name": "水膠比", "low": 0.35, "high": 0.50}
 SLAG = {"name": "爐石粉取代率", "low": 0.20, "high": 0.60, "unit": "比例"}
 CURING = {"name": "養護", "type": "categorical", "levels": ["水養", "蒸養"]}
-
-
-@pytest.fixture
-def engine(tmp_path):
-    engine = make_engine(f"sqlite:///{tmp_path / 'test.db'}")
-    init_db(engine)
-    return engine
-
-
-@pytest.fixture
-def client(engine):
-    def session():
-        with Session(engine) as session:
-            yield session
-
-    app.dependency_overrides[get_session] = session
-    yield TestClient(app, base_url="http://test/api/v1/", raise_server_exceptions=False)
-    app.dependency_overrides.clear()
-
-
-@pytest.fixture
-def project(client):
-    return ok(client.post("projects", json={"name": "爐石粉混凝土"}), 201)["project_id"]
-
-
-def ok(response, status=200):
-    assert response.status_code == status, response.text
-    return response.json()
-
-
-def fails(response, status, code):
-    assert response.status_code == status, response.text
-    error = response.json()["error"]
-    assert set(error) == {"code", "message", "details", "request_id"}
-    assert error["code"] == code
-    return error
 
 
 def create(client, project, method="ccd", options=None, **body):

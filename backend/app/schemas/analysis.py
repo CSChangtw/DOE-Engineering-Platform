@@ -1,0 +1,51 @@
+from datetime import datetime
+from typing import Any, Literal
+
+from pydantic import BaseModel, Field
+
+from app.schemas.base import RequestModel
+
+
+class ModelSpec(RequestModel):
+    type: Literal["linear", "quadratic"] = "quadratic"
+    include_interactions: bool = True
+
+
+class AnalysisOptions(RequestModel):
+    """Sections to include in the result."""
+
+    anova: bool = True
+    residual_diagnostics: bool = True
+    lack_of_fit: bool = True
+    vif: bool = True
+    cross_validation: bool = True
+
+
+class Exclusion(RequestModel):
+    response_id: str = Field(examples=["RSP-0001"])
+    reason: str = Field(min_length=1, max_length=1000)
+
+
+class AnalysisCreate(RequestModel):
+    design_id: str = Field(examples=["DSN-0001"])
+    project_id: str | None = Field(default=None, description="可省略；提供時須與設計相符")
+    response: str = Field(examples=["compressive_strength"])
+    age_days: float | None = Field(default=None, ge=0, description="只有一個齡期時可省略")
+    model: ModelSpec = Field(default_factory=ModelSpec)
+    analysis_options: AnalysisOptions = Field(default_factory=AnalysisOptions)
+    exclude: list[Exclusion] = Field(default_factory=list)
+
+
+class AnalysisSummary(BaseModel):
+    analysis_id: str = Field(examples=["ANL-0001"])
+    design_id: str
+    response: str
+    age_days: float
+    created_at: datetime
+
+
+class AnalysisRead(AnalysisSummary):
+    request: dict[str, Any]
+    trace: dict[str, Any]
+    data: list[dict[str, Any]]
+    result: dict[str, Any]
