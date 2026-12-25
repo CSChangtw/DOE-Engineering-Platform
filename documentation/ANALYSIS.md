@@ -16,7 +16,10 @@
 | POST | `/responses/import` | 匯入一種反應值、一個齡期的數據 |
 | GET | `/responses?design_id=…` | 查詢數據；可加 `response`、`age_days`、`include_superseded=true` |
 | POST | `/responses/{id}/corrections` | 更正數據，須附原因 |
+| GET | `/designs/{id}/worksheet?batches=1&specimens=3` | 下載 Excel 表單 |
+| POST | `/designs/{id}/worksheet/read` | 檢查填好的表單並回傳數據，不會保存；請求內容為 .xlsx 檔 |
 | POST | `/analysis` | 執行並保存分析 |
+| POST | `/analysis/{id}/surface` | 兩個連續因子的模型預測值，供反應曲面圖使用 |
 | GET | `/analysis?design_id=…`、`/analysis/{id}` | 查詢分析 |
 
 ```json

@@ -1,0 +1,120 @@
+import { useMemo, useState } from 'react'
+import type { Data } from 'plotly.js'
+import { post, type Analysis, type Design, type Setting, type Surface } from '../api'
+import { num, withUnit } from '../format'
+import { useLoad } from '../hooks'
+import { Chart, escapeText } from './Chart'
+import { Card, ErrorBox, Field, Loading } from './ui'
+
+const BLUES = ['#cce3fd', '#9dc8f7', '#6aabf1', '#338ced', '#2370cd', '#1757ac', '#0e3d7e']
+
+export function SurfaceCard({ analysis, design }: { analysis: Analysis; design: Design }) {
+  const names = Object.keys(analysis.data[0].actual)
+  const continuous = names.filter((name) => name in analysis.result.coding)
+  const [axes, setAxes] = useState({ x: continuous[0], y: continuous[1] })
+  const [fixed, setFixed] = useState<Record<string, Setting>>({})
+  const others = names.filter((name) => name !== axes.x && name !== axes.y)
+  const settings = Object.fromEntries(
+    others.filter((name) => name in fixed).map((name) => [name, fixed[name]]),
+  )
+  const body = { ...axes, fixed: settings }
+  const surface = useLoad(JSON.stringify(body), () =>
+    post<Surface>(`analysis/${analysis.analysis_id}/surface`, body),
+  )
+  const label = `${analysis.response}預測值`
+  const xName = withUnit(axes.x, design.factors)
+  const yName = withUnit(axes.y, design.factors)
+
+  const chart = useMemo(() => {
+    if (!surface.data) return null
+    const { x, y, predicted } = surface.data
+    const contour = {
+      type: 'contour',
+      x,
+      y,
+      z: predicted,
+      colorscale: BLUES.map((color, i) => [i / (BLUES.length - 1), color]),
+      contours: { coloring: 'heatmap', showlabels: false },
+      line: { color: '#ffffff', width: 1 },
+      colorbar: { title: { text: '預測值' }, thickness: 14, outlinewidth: 0 },
+      hovertemplate:
+        `預測值 <b>%{z:.4~g}</b><br>${escapeText(axes.x)} %{x:.4~g}` +
+        `<br>${escapeText(axes.y)} %{y:.4~g}<extra></extra>`,
+    } as unknown as Data
+    const layout = {
+      xaxis: { title: { text: escapeText(xName) }, showgrid: false },
+      yaxis: { title: { text: escapeText(yName) }, showgrid: false },
+    }
+    return { data: [contour], layout }
+  }, [surface.data, axes.x, axes.y, xName, yName])
+
+  const axisSelect = (axis: 'x' | 'y', other: 'x' | 'y') => (
+    <select
+      value={axes[axis]}
+      onChange={(event) => {
+        const value = event.target.value
+        // Choosing the other axis's factor swaps the two.
+        setAxes(
+          (value === axes[other] ? { [axis]: value, [other]: axes[axis] } : { ...axes, [axis]: value }) as typeof axes,
+        )
+      }}
+    >
+      {continuous.map((name) => (
+        <option key={name}>{name}</option>
+      ))}
+    </select>
+  )
+
+  /** Settings that were actually tested, plus the center used by default. */
+  const options = (name: string): Setting[] => {
+    const values = [...new Set(analysis.data.map((row) => row.actual[name]))]
+    if (!(name in analysis.result.coding)) return values
+    const center = Number(analysis.result.coding[name].center.toPrecision(12))
+    return [...new Set([...(values as number[]), center])].sort((a, b) => a - b)
+  }
+
+  return (
+    <Card
+      title={`反應曲面：${label}`}
+      note="顏色越深，模型預測值越高。空白處離試驗點太遠，不提供預測。這是模型預測值，不是實測值，採用前請做確認試驗。"
+    >
+      <div className="form">
+        <Field label="橫軸">{axisSelect('x', 'y')}</Field>
+        <Field label="縱軸">{axisSelect('y', 'x')}</Field>
+        {others.map((name) => {
+          const choices = options(name)
+          const value = fixed[name] ?? surface.data?.fixed[name]
+          const index = choices.findIndex((choice) =>
+            typeof choice === 'number' && typeof value === 'number'
+              ? Math.abs(choice - value) < 1e-9 * Math.max(1, Math.abs(choice))
+              : choice === value,
+          )
+          return (
+            <Field key={name} label={`固定 ${withUnit(name, design.factors)}`}>
+              <select
+                value={index}
+                onChange={(event) => setFixed({ ...fixed, [name]: choices[Number(event.target.value)] })}
+              >
+                {index < 0 && <option value={-1}>…</option>}
+                {choices.map((choice, i) => (
+                  <option key={i} value={i}>
+                    {typeof choice === 'number' ? num(choice, 6) : choice}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )
+        })}
+      </div>
+      {chart ? (
+        <Chart {...chart} label={`${label}等高線圖`} height={440} />
+      ) : surface.error ? (
+        <ErrorBox error={surface.error} />
+      ) : (
+        <div style={{ height: 440 }}>
+          <Loading error={null} />
+        </div>
+      )}
+    </Card>
+  )
+}

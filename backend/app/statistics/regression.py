@@ -261,10 +261,15 @@ def fit_model(
         external = internal * np.sqrt((residual_df - 1) / (residual_df - internal**2))
     if exact:
         internal = cooks = external = np.full(n, np.nan)
+    # Expected normal scores for a Q-Q plot, with R's ppoints() plotting positions.
+    offset = 3 / 8 if n <= 10 else 1 / 2
+    ranks = stats.rankdata(fit.resid, method="ordinal")
+    scores = stats.norm.ppf((ranks - offset) / (n + 1 - 2 * offset))
     observations = [
         {
             "fitted": float(fit.fittedvalues[i]),
             "residual": float(fit.resid[i]),
+            "normal_score": float(scores[i]),
             "leverage": float(leverage[i]),
             "studentized": _finite(internal[i]),
             "externally_studentized": _finite(external[i]),

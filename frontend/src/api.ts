@@ -1,0 +1,270 @@
+export type Setting = number | string
+
+export interface Project {
+  project_id: string
+  name: string
+  description: string | null
+  domain: string
+}
+
+export interface FactorSpec {
+  name: string
+  type: 'continuous' | 'categorical'
+  unit?: string | null
+  low?: number | null
+  high?: number | null
+  levels?: Setting[] | null
+  limit_min?: number | null
+  limit_max?: number | null
+}
+
+export interface Factor extends FactorSpec {
+  factor_id: string
+}
+
+export interface Run {
+  run_order: number
+  std_order: number
+  replicate: number
+  block: number | null
+  point_type: string
+  coded: Record<string, number>
+  actual: Record<string, Setting>
+}
+
+export interface ModelDiagnostics {
+  residual_df: number
+  lack_of_fit_df: number
+  pure_error_df: number
+}
+
+export interface DesignPreview {
+  design_size: number
+  random_seed: number | null
+  warnings: string[]
+  details: { diagnostics?: ModelDiagnostics }
+  design_matrix: Run[]
+}
+
+export interface DesignSummary {
+  design_id: string
+  project_id: string
+  method_id: string
+  method: string
+  design_size: number
+  random_seed: number | null
+  created_at: string
+}
+
+export interface Design extends DesignSummary, DesignPreview {
+  factors: FactorSpec[]
+  engine_version: string
+}
+
+export interface DesignRequest {
+  project_id: string
+  method: string
+  factors: FactorSpec[]
+  design_options: Record<string, unknown>
+}
+
+export interface DataRow {
+  run_order: number
+  batch: string
+  specimen: string
+  value: number
+}
+
+export interface Measurement extends DataRow {
+  response_id: string
+  response: string
+  age_days: number
+  unit: string | null
+  version: number
+  correction_reason: string | null
+  created_at: string
+}
+
+export interface AnalysisSummary {
+  analysis_id: string
+  design_id: string
+  response: string
+  age_days: number
+  created_at: string
+}
+
+export interface AnovaRow {
+  source: string
+  df: number
+  ss: number
+  ms: number | null
+  f: number | null
+  p: number | null
+}
+
+export interface Coefficient {
+  term: string
+  estimate: number
+  std_error: number | null
+  t: number | null
+  p: number | null
+  ci_low: number | null
+  ci_high: number | null
+  vif?: number | null
+}
+
+export interface TestResult {
+  test: string
+  statistic: number
+  p: number
+}
+
+export interface Analysis extends AnalysisSummary {
+  request: {
+    model: { type: string; include_interactions: boolean }
+    exclude: { response_id: string; reason: string }[]
+  }
+  trace: { packages: Record<string, string>; input_data_hash: string; analysis_version: string }
+  data: {
+    run_order: number
+    batch: string
+    mean: number
+    actual: Record<string, Setting>
+    specimens: { response_id: string; value: number }[]
+  }[]
+  result: {
+    summary: {
+      observations: number
+      residual_df: number
+      rmse: number
+      r2: number
+      adjusted_r2: number
+      aic: number | null
+      bic: number | null
+    }
+    anova: AnovaRow[]
+    lack_of_fit: {
+      pure_error: { df: number; ss: number; ms: number } | null
+      lack_of_fit: AnovaRow | null
+      note: string | null
+    }
+    coefficients: Coefficient[]
+    cross_validation: { rmse: number | null; predicted_r2: number | null }
+    diagnostics: {
+      normality: TestResult | null
+      equal_variance: TestResult | null
+      observations: {
+        fitted: number
+        residual: number
+        normal_score: number
+        leverage: number
+        externally_studentized: number | null
+        cooks_distance: number | null
+      }[]
+    }
+    descriptive: {
+      batches: number
+      specimens: number
+      mean: number
+      std: number | null
+      cv_percent: number | null
+      min: number
+      max: number
+      within_batch_std: number | null
+    }
+    coding: Record<string, { center: number; unit: number }>
+    warnings: string[]
+  }
+}
+
+export interface Surface {
+  x: number[]
+  y: number[]
+  fixed: Record<string, Setting>
+  predicted: (number | null)[][]
+}
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly lines: string[] = [],
+  ) {
+    super(message)
+  }
+}
+
+/** Turn the `details` of an API error into readable lines. */
+function detailLines(details: Record<string, unknown>): string[] {
+  const { errors, duplicates, ...rest } = details
+  const lines: string[] = []
+  for (const item of (errors ?? []) as { row?: number; field?: string; reason: string }[]) {
+    lines.push(`${item.row ? `第 ${item.row} 列` : item.field}：${item.reason}`)
+  }
+  for (const item of (duplicates ?? []) as DataRow[]) {
+    lines.push(`試驗順序 ${item.run_order}、拌次 ${item.batch}、試體 ${item.specimen}`)
+  }
+  const labels: Record<string, string> = {
+    factor: '因子',
+    count: '筆數',
+    axial_low: '軸點下限',
+    axial_high: '軸點上限',
+    limit_min: '可行下限',
+    limit_max: '可行上限',
+    existing_unit: '既有單位',
+    unit: '單位',
+    low: '低水準',
+    high: '高水準',
+    min: '最小值',
+    max: '最大值',
+    observations: '獨立拌次數',
+    model_columns: '模型項數',
+    required_runs: '所需試驗次數',
+    max_runs: '上限',
+    minimum: '最少',
+    maximum: '最多',
+    available_ages: '可用齡期',
+  }
+  for (const [key, value] of Object.entries(rest)) {
+    if (value === null) continue
+    lines.push(`${labels[key] ?? key}：${typeof value === 'object' ? JSON.stringify(value) : value}`)
+  }
+  return lines
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  let response: Response
+  try {
+    response = await fetch(`/api/v1/${path}`, init)
+  } catch {
+    throw new ApiError('無法連線到伺服器，請確認後端已啟動。')
+  }
+  if (response.status === 204) return undefined as T
+  const body = await response.json().catch(() => null)
+  if (response.ok && body !== null) return body as T
+  if (body?.error) throw new ApiError(body.error.message, detailLines(body.error.details))
+  throw new ApiError(`伺服器沒有正常回應（${response.status}），請確認後端已啟動。`)
+}
+
+export const get = <T>(path: string) => request<T>(path)
+export const remove = (path: string) => request<void>(path, { method: 'DELETE' })
+export const post = <T>(path: string, body: unknown) =>
+  request<T>(path, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+export const upload = <T>(path: string, file: File) =>
+  request<T>(path, { method: 'POST', body: file })
+
+/** Load every page of a list endpoint. */
+export async function getAll<T>(path: string): Promise<T[]> {
+  const size = 200
+  const items: T[] = []
+  for (;;) {
+    const page = await get<T[]>(
+      `${path}${path.includes('?') ? '&' : '?'}limit=${size}&offset=${items.length}`,
+    )
+    items.push(...page)
+    if (page.length < size) return items
+  }
+}

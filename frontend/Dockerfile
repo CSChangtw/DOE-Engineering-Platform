@@ -4,5 +4,6 @@ COPY package.json package-lock.json ./
 RUN npm ci
 COPY tsconfig.json vite.config.ts index.html ./
 COPY src ./src
+RUN npm run build
 EXPOSE 5173
-CMD ["npm", "run", "dev"]
+CMD ["npm", "run", "preview"]

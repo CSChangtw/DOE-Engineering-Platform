@@ -40,6 +40,18 @@ class ResponseImport(RequestModel):
     rows: list[ResponseRow] = Field(min_length=1, max_length=10_000)
 
 
+class WorksheetRow(BaseModel):
+    run_order: int
+    batch: str
+    specimen: str
+    value: float
+
+
+class WorksheetData(BaseModel):
+    rows: list[WorksheetRow]
+    blank_rows: int
+
+
 class ImportResult(BaseModel):
     design_id: str
     imported: int

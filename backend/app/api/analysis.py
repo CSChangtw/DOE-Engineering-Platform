@@ -8,8 +8,16 @@ from app.api.ids import get_by_public_id, public_id
 from app.db.base import as_utc
 from app.doe_engine.errors import DOEError
 from app.models import Analysis, Design, Project, ResponseValue
-from app.schemas.analysis import AnalysisCreate, AnalysisOptions, AnalysisRead, AnalysisSummary
+from app.schemas.analysis import (
+    AnalysisCreate,
+    AnalysisOptions,
+    AnalysisRead,
+    AnalysisSummary,
+    SurfaceRead,
+    SurfaceRequest,
+)
 from app.services.analysis import analyse, batch_observations, select_age, trace
+from app.services.prediction import response_surface
 from app.services.responses import fetch, responses_query
 
 router = APIRouter(prefix="/analysis", tags=["analysis"])
@@ -110,3 +118,10 @@ def list_analyses(
 @router.get("/{analysis_id}")
 def get_analysis(analysis_id: str, session: SessionDep) -> AnalysisRead:
     return _read(get_by_public_id(session, Analysis, analysis_id))
+
+
+@router.post("/{analysis_id}/surface")
+def get_surface(analysis_id: str, body: SurfaceRequest, session: SessionDep) -> SurfaceRead:
+    """Model predictions over two continuous factors, for a contour plot."""
+    analysis = get_by_public_id(session, Analysis, analysis_id)
+    return SurfaceRead(**response_surface(analysis, body.x, body.y, body.fixed))
