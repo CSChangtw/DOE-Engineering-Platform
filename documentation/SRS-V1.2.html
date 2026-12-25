@@ -1,0 +1,903 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="DOE 工程材料實驗設計與統計分析平台 SRS V1.2 計畫書">
+<title>DOE 工程材料實驗設計與統計分析平台｜SRS V1.2</title>
+<style>
+:root{
+  --navy:#153451;--blue:#23699a;--cyan:#dceef7;--pale:#f3f8fb;
+  --ink:#243746;--muted:#617484;--line:#d8e2e9;--white:#fff;
+  --green:#24765c;--amber:#9b681b;--shadow:0 8px 24px rgba(21,52,81,.08);
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:#edf3f7;color:var(--ink);font-family:"Noto Sans TC","Microsoft JhengHei",Arial,sans-serif;line-height:1.75}
+a{color:var(--blue);text-decoration:none}
+a:hover{text-decoration:underline}
+.topbar{position:sticky;top:0;z-index:20;background:rgba(21,52,81,.97);color:white;padding:10px 22px;display:flex;justify-content:space-between;align-items:center;gap:16px;box-shadow:0 2px 12px #122b4033}
+.topbar strong{letter-spacing:.04em}
+.actions{display:flex;gap:8px;flex-wrap:wrap}
+button{border:1px solid #ffffff70;background:#ffffff12;color:white;padding:7px 12px;border-radius:7px;cursor:pointer;font:inherit;font-size:13px}
+button:hover{background:#ffffff28}
+.layout{max-width:1440px;margin:24px auto;padding:0 18px;display:grid;grid-template-columns:260px minmax(0,1fr);gap:22px}
+nav{position:sticky;top:72px;align-self:start;max-height:calc(100vh - 92px);overflow:auto;background:white;border:1px solid var(--line);border-radius:12px;padding:16px;box-shadow:var(--shadow)}
+nav .navtitle{font-weight:800;color:var(--navy);margin-bottom:8px}
+nav a{display:block;padding:5px 8px;border-radius:6px;font-size:13px;color:#42596b}
+nav a:hover{background:var(--pale);text-decoration:none}
+main{min-width:0}
+.cover{background:linear-gradient(135deg,#153451,#23699a 70%,#4c91b4);color:white;border-radius:16px;padding:48px 44px;box-shadow:var(--shadow);min-height:360px;display:flex;flex-direction:column;justify-content:space-between}
+.cover .eyebrow{font-size:13px;letter-spacing:.18em;opacity:.85}
+.cover h1{font-size:clamp(28px,4vw,44px);line-height:1.35;margin:20px 0 10px}
+.cover .subtitle{font-size:18px;opacity:.92}
+.cover .meta{display:flex;gap:10px;flex-wrap:wrap;margin-top:30px}
+.pill{border:1px solid #ffffff75;background:#ffffff16;padding:5px 11px;border-radius:30px;font-size:12px}
+.section{background:white;border:1px solid var(--line);border-radius:12px;margin-top:18px;padding:28px 32px;box-shadow:var(--shadow);scroll-margin-top:84px}
+h2{font-size:23px;color:var(--navy);border-bottom:2px solid var(--cyan);padding-bottom:10px;margin:0 0 18px}
+h3{font-size:17px;color:var(--blue);margin:24px 0 10px}
+h4{font-size:15px;color:var(--navy);margin:16px 0 8px}
+p{margin:8px 0 12px}
+ul,ol{padding-left:24px}
+li{margin:4px 0}
+table{width:100%;border-collapse:collapse;margin:12px 0 18px;font-size:13.5px}
+th,td{border:1px solid var(--line);padding:9px 10px;text-align:left;vertical-align:top}
+th{background:#eaf3f8;color:var(--navy);font-weight:700}
+tr:nth-child(even) td{background:#fbfdfe}
+.callout{border-left:4px solid var(--blue);background:var(--pale);padding:13px 16px;margin:14px 0;border-radius:0 8px 8px 0}
+.callout.warn{border-left-color:#c38a31;background:#fff9ee}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.tile{border:1px solid var(--line);border-radius:9px;padding:14px;background:#fbfdff}
+.tile strong{display:block;color:var(--navy);margin-bottom:4px}
+.flow{display:flex;flex-direction:column;align-items:center;gap:7px;margin:18px 0}
+.flowbox{border:1px solid #b8d0df;background:#f3f8fb;border-radius:9px;padding:12px 16px;text-align:center;width:min(100%,650px);font-weight:700;color:var(--navy)}
+.arrow{color:#6a91a9;font-size:20px;line-height:1}
+.twocol{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+pre{background:#102638;color:#e4f0f6;padding:16px;border-radius:9px;overflow:auto;font-size:12px;line-height:1.6;white-space:pre}
+code{font-family:Consolas,Monaco,monospace}
+.small{font-size:12px;color:var(--muted)}
+.tag{display:inline-block;background:#e7f2f8;color:#205d83;padding:2px 8px;border-radius:20px;font-size:11px;margin:2px}
+.footer{color:var(--muted);font-size:12px;text-align:center;padding:26px}
+.checklist li{list-style:"☐  ";padding-left:4px}
+@media(max-width:900px){.layout{grid-template-columns:1fr}nav{position:relative;top:auto;max-height:none}.cover{min-height:300px;padding:32px 24px}.section{padding:22px 18px}}
+@media(max-width:600px){.topbar{align-items:flex-start;flex-direction:column}.grid,.twocol{grid-template-columns:1fr}.section{padding:19px 14px}table{font-size:12px}th,td{padding:7px}}
+@media print{
+  body{background:white;font-size:11pt}
+  .topbar,nav,.actions{display:none!important}
+  .layout{display:block;max-width:none;margin:0;padding:0}
+  .cover,.section{box-shadow:none;border:1px solid #bbb;break-inside:avoid}
+  .cover{min-height:250px;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+  .section{margin-top:12px;padding:20px;break-inside:auto}
+  h2,h3{break-after:avoid}
+  table,pre,.tile{break-inside:avoid}
+  a{color:inherit;text-decoration:none}
+}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <strong>DOE 工程材料實驗設計與統計分析平台｜SRS V1.2</strong>
+  <div class="actions">
+    <button onclick="window.print()">列印／另存 PDF</button>
+    <button onclick="document.body.classList.toggle('compact')">切換閱讀模式</button>
+  </div>
+</header>
+<div class="layout">
+<nav aria-label="文件目錄">
+  <div class="navtitle">計畫書目錄</div>
+  <a href="#s1">一、計畫概述</a>
+  <a href="#s2">二、系統目標與範圍</a>
+  <a href="#s3">三、總體技術架構</a>
+  <a href="#s4">四、Agent 系統規格</a>
+  <a href="#s5">五、Skill 系統規格</a>
+  <a href="#s6">六、Python 計算引擎</a>
+  <a href="#s7">七、API 介面規格</a>
+  <a href="#s8">八、程式目錄架構</a>
+  <a href="#s9">九、資料庫設計</a>
+  <a href="#s10">十、雙模式介接</a>
+  <a href="#s11">十一、使用者介面</a>
+  <a href="#s12">十二、資安與品質</a>
+  <a href="#s13">十三、測試與驗收</a>
+  <a href="#s14">十四、開發時程</a>
+  <a href="#s15">十五、交付成果與決策</a>
+</nav>
+<main>
+<section class="cover">
+  <div>
+    <div class="eyebrow">SOFTWARE REQUIREMENTS SPECIFICATION</div>
+    <h1>DOE 工程材料實驗設計<br>與統計分析平台</h1>
+    <div class="subtitle">軟體需求與技術規格書｜SRS V1.2</div>
+    <p style="max-width:760px;opacity:.9;margin-top:18px">正式納入 Agent + Skill 混合式架構，支援 DOE 內建 Agent 與 ChatGPT 雙模式操作，並以 Python 確定性計算引擎確保統計結果可驗證、可追溯。</p>
+  </div>
+  <div class="meta">
+    <span class="pill">版本：V1.2</span>
+    <span class="pill">文件狀態：技術規格基準</span>
+    <span class="pill">日期：2026-12-25</span>
+    <span class="pill">主要領域：工程材料／混凝土 DOE</span>
+  </div>
+</section>
+
+<section class="section" id="s1">
+<h2>一、計畫概述</h2>
+<h3>1.1 計畫定位</h3>
+<p>本平台定位為工程材料研究與實驗設計的智慧化工作平台，整合研究規劃、DOE 設計、試驗數據管理、統計分析、模型驗證、多目標最佳化及技術報告產製。主要應用於混凝土、水泥、爐石粉、飛灰、粒料、強塑劑、砂漿及 UHPC，並保留其他工程材料的擴充能力。</p>
+<h3>1.2 V1.2 核心架構決策</h3>
+<table><thead><tr><th>項目</th><th>正式規格</th></tr></thead><tbody>
+<tr><td>Agent 部署</td><td>DOE 內建 Agent + ChatGPT 雙模式</td></tr>
+<tr><td>Skill 格式</td><td>SKILL.md + Python 模組</td></tr>
+<tr><td>AI 協調核心</td><td>DOE Master Agent</td></tr>
+<tr><td>專業知識</td><td>DOE 專業 Skills</td></tr>
+<tr><td>數值計算</td><td>Python 確定性計算引擎</td></tr>
+<tr><td>後端／前端</td><td>Python + FastAPI／React + TypeScript + PWA</td></tr>
+<tr><td>資料庫</td><td>PostgreSQL；開發階段可用 SQLite</td></tr>
+<tr><td>外部 AI 介接</td><td>ChatGPT 透過受控 API 呼叫 DOE</td></tr>
+<tr><td>數據原則</td><td>原始試驗數據不得由 AI 無痕覆寫</td></tr>
+</tbody></table>
+<div class="callout"><strong>核心分工：</strong>Agent 負責理解與協調；Skill 負責專業知識、方法規範與流程；Python 負責精確計算；資料庫負責保存與追溯。Agent 不直接推算 ANOVA、迴歸係數或最佳化數值。</div>
+</section>
+
+<section class="section" id="s2">
+<h2>二、系統目標與範圍</h2>
+<h3>2.1 系統目標</h3>
+<table><tr><th>編號</th><th>目標</th><th>功能</th></tr>
+<tr><td>G01</td><td>智慧研究規劃</td><td>將自然語言研究問題轉換成結構化 DOE 需求</td></tr>
+<tr><td>G02</td><td>方法選擇</td><td>依因子型態、研究目的及模型需求推薦設計方法</td></tr>
+<tr><td>G03</td><td>設計矩陣</td><td>產生實驗組合、隨機化順序及設計診斷</td></tr>
+<tr><td>G04</td><td>數據管理</td><td>管理試驗批次、試體及量測結果</td></tr>
+<tr><td>G05</td><td>統計分析</td><td>ANOVA、迴歸、模型診斷與驗證</td></tr>
+<tr><td>G06</td><td>最佳化</td><td>單目標、多目標及限制條件最佳化</td></tr>
+<tr><td>G07</td><td>知識輔助</td><td>透過 Skill 提供方法規範及工程知識</td></tr>
+<tr><td>G08</td><td>雙模式 Agent</td><td>DOE 內建及 ChatGPT 外部呼叫</td></tr>
+<tr><td>G09</td><td>可追溯性</td><td>保存設計、計算、模型及 AI 操作歷程</td></tr>
+<tr><td>G10</td><td>可擴充性</td><td>新增 DOE 方法、材料及分析模組</td></tr></table>
+<h3>2.2 系統主要流程</h3>
+<div class="flow">
+<div class="flowbox">研究問題與假設</div><div class="arrow">↓</div>
+<div class="flowbox">因子、水準、反應值及限制條件</div><div class="arrow">↓</div>
+<div class="flowbox">DOE 方法評估與設計矩陣產生</div><div class="arrow">↓</div>
+<div class="flowbox">試驗執行、拌次／試體及數據管理</div><div class="arrow">↓</div>
+<div class="flowbox">統計分析、模型診斷與驗證</div><div class="arrow">↓</div>
+<div class="flowbox">單目標／多目標最佳化</div><div class="arrow">↓</div>
+<div class="flowbox">確認實驗與技術報告</div>
+</div>
+</section>
+
+<section class="section" id="s3">
+<h2>三、總體技術架構</h2>
+<h3>3.1 七層架構</h3>
+<table><tr><th>層級</th><th>模組</th><th>技術與職責</th></tr>
+<tr><td>L1</td><td>使用者介面</td><td>React、TypeScript、PWA</td></tr>
+<tr><td>L2</td><td>Agent 層</td><td>Master Agent：任務規劃、流程控制及 Skill 呼叫</td></tr>
+<tr><td>L3</td><td>Skill 層</td><td>SKILL.md：專業知識、方法規範及工作流程</td></tr>
+<tr><td>L4</td><td>計算層</td><td>Python：DOE、統計分析、模型驗證及最佳化</td></tr>
+<tr><td>L5</td><td>API 層</td><td>FastAPI：認證、授權、資料驗證及請求管理</td></tr>
+<tr><td>L6</td><td>資料層</td><td>PostgreSQL、檔案／物件儲存</td></tr>
+<tr><td>L7</td><td>維運層</td><td>Docker、測試、版本管理及監控</td></tr></table>
+<h3>3.2 技術選型</h3>
+<table><tr><th>項目</th><th>建議技術</th><th>用途</th></tr>
+<tr><td>前端</td><td>React + TypeScript</td><td>Web 操作介面</td></tr>
+<tr><td>行動支援</td><td>PWA + IndexedDB</td><td>手機操作、離線填報及同步</td></tr>
+<tr><td>後端</td><td>Python + FastAPI</td><td>REST API</td></tr>
+<tr><td>Agent</td><td>Python Agent Orchestrator</td><td>任務流程與工具調度</td></tr>
+<tr><td>Skill</td><td>Markdown + YAML + Python</td><td>知識及計算分離</td></tr>
+<tr><td>數值運算</td><td>NumPy、SciPy</td><td>矩陣及數值分析</td></tr>
+<tr><td>統計分析</td><td>statsmodels、scikit-learn</td><td>ANOVA、迴歸及模型驗證</td></tr>
+<tr><td>最佳化</td><td>SciPy optimize</td><td>數值最佳化</td></tr>
+<tr><td>圖表</td><td>Plotly</td><td>統計圖及反應曲面</td></tr>
+<tr><td>資料庫</td><td>PostgreSQL</td><td>正式環境資料保存</td></tr>
+<tr><td>部署</td><td>Docker Compose</td><td>初期部署與服務管理</td></tr></table>
+<div class="callout">Agent 框架與統計計算引擎必須解耦。更換 LLM 或 Agent 框架，不應改變 DOE 設計矩陣及統計計算邏輯。</div>
+</section>
+
+<section class="section" id="s4">
+<h2>四、Agent 系統規格</h2>
+<h3>4.1 Agent 組成</h3>
+<div class="flow">
+<div class="flowbox">DOE Master Agent｜需求理解、任務分解、Skill 路由、流程控管</div>
+<div class="arrow">↓</div>
+<div class="grid" style="width:100%">
+<div class="tile"><strong>A1 研究規劃 Agent</strong>研究目的、假設、因子、水準及限制條件</div>
+<div class="tile"><strong>A2 設計方法 Agent</strong>DOE 方法評估、設計矩陣規劃</div>
+<div class="tile"><strong>A3 統計分析 Agent</strong>模型解讀、診斷及驗證</div>
+<div class="tile"><strong>A4 最佳化 Agent</strong>目標設定、限制條件及多目標搜尋</div>
+</div>
+</div>
+<p class="small">四個子 Agent 為邏輯職責，不代表初期必須部署四個獨立 LLM 服務；MVP 可由同一 Agent Runtime 依任務切換角色。</p>
+<h3>4.2 Master Agent 職責</h3>
+<table><tr><th>ID</th><th>職責</th><th>功能規格</th></tr>
+<tr><td>AG-01</td><td>需求理解</td><td>自然語言轉結構化研究需求</td></tr>
+<tr><td>AG-02</td><td>專案辨識</td><td>確認專案、研究階段及使用者權限</td></tr>
+<tr><td>AG-03</td><td>因子辨識</td><td>分辨連續、類別、混合及製程因子</td></tr>
+<tr><td>AG-04</td><td>方法選擇</td><td>比較 DOE 方法適用性及限制</td></tr>
+<tr><td>AG-05</td><td>Skill 路由</td><td>選取對應 SKILL.md 與相容版本</td></tr>
+<tr><td>AG-06</td><td>任務規劃</td><td>產生執行步驟及必要輸入</td></tr>
+<tr><td>AG-07</td><td>計算呼叫</td><td>呼叫 Python 設計／分析／最佳化服務</td></tr>
+<tr><td>AG-08</td><td>結果檢查</td><td>檢查計算結果、警告及錯誤</td></tr>
+<tr><td>AG-09</td><td>結果解讀</td><td>以工程語言說明統計結果及限制</td></tr>
+<tr><td>AG-10</td><td>追溯紀錄</td><td>保存操作、模型及 Skill 版本</td></tr>
+<tr><td>AG-11</td><td>報告生成</td><td>組合分析結果、圖表及說明</td></tr>
+<tr><td>AG-12</td><td>安全控制</td><td>禁止未授權修改原始試驗數據</td></tr></table>
+<h3>4.3 Agent 工作流程</h3>
+<ol>
+<li>接收研究問題並辨識專案。</li><li>整理因子、水準、反應值及限制條件。</li>
+<li>檢查輸入完整性；不足時向使用者詢問。</li><li>評估 DOE 方法並載入 Skill。</li>
+<li>呼叫 Python 設計引擎，產生設計矩陣。</li><li>執行設計品質檢查並要求使用者確認。</li>
+<li>匯入試驗數據並執行統計分析。</li><li>執行模型診斷、驗證及最佳化。</li>
+<li>提出確認實驗建議並產製技術報告。</li></ol>
+<h3>4.4 Agent 強制限制</h3>
+<ul>
+<li>不得捏造實驗數據；不得將預測值當成實測值。</li>
+<li>不得將同一拌次的多個試體直接視為獨立拌次重複。</li>
+<li>不得未經授權覆寫或刪除原始數據。</li>
+<li>不得在缺乏適用條件時宣稱某 DOE 方法必然最佳。</li>
+<li>不得將模型擬合良好等同模型具有預測能力。</li>
+<li>不得將統計顯著性直接等同工程實質重要性。</li>
+<li>重要設計、資料刪除、模型發布及最佳化方案須經人工確認。</li>
+</ul>
+</section>
+
+<section class="section" id="s5">
+<h2>五、Skill 系統規格</h2>
+<h3>5.1 Skill 設計原則</h3>
+<table><tr><th>組成</th><th>檔案</th><th>責任</th></tr>
+<tr><td>專業知識與操作規範</td><td>SKILL.md</td><td>適用條件、公式、工作流程、限制及輸入輸出</td></tr>
+<tr><td>可執行計算模組</td><td>Python</td><td>設計矩陣、統計計算、模型診斷或最佳化</td></tr>
+<tr><td>介面驗證</td><td>JSON Schema</td><td>驗證輸入及輸出結構</td></tr>
+<tr><td>品質保證</td><td>tests/</td><td>標準案例、邊界條件及回歸測試</td></tr></table>
+<div class="callout"><strong>必要規則：</strong>SKILL.md 告訴 Agent 何時使用及如何判斷；Python 負責數學運算；API 負責驗證及調度；測試案例負責確認正確性。不得只在 SKILL.md 描述公式而沒有對應程式實作及測試。</div>
+<h3>5.2 Skill 清單（17 個）</h3>
+<table><tr><th>分類</th><th>Skill ID</th><th>名稱</th><th>功能</th></tr>
+<tr><td>研究規劃</td><td>S00</td><td>research-planning</td><td>研究問題、假設及因子規劃</td></tr>
+<tr><td>方法選擇</td><td>S01</td><td>doe-method-selection</td><td>DOE 方法比較與推薦</td></tr>
+<tr><td>DOE 設計</td><td>S02</td><td>full-factorial</td><td>全因子設計</td></tr>
+<tr><td>DOE 設計</td><td>S03</td><td>fractional-factorial</td><td>部分因子設計</td></tr>
+<tr><td>DOE 設計</td><td>S04</td><td>taguchi</td><td>田口式設計</td></tr>
+<tr><td>DOE 設計</td><td>S05</td><td>orthogonal-regression</td><td>傳統迴歸正交設計</td></tr>
+<tr><td>DOE 設計</td><td>S06</td><td>polynomial-regression</td><td>多項式迴歸試驗設計</td></tr>
+<tr><td>DOE 設計</td><td>S07</td><td>mixture-design</td><td>配方設計</td></tr>
+<tr><td>DOE 設計</td><td>S08</td><td>uniform-design</td><td>均勻設計</td></tr>
+<tr><td>DOE 設計</td><td>S09</td><td>rsm</td><td>反應曲面法</td></tr>
+<tr><td>DOE 設計</td><td>S10</td><td>bbd</td><td>Box-Behnken 設計</td></tr>
+<tr><td>DOE 設計</td><td>S11</td><td>ccd</td><td>中央合成設計</td></tr>
+<tr><td>統計分析</td><td>S12</td><td>statistical-analysis</td><td>敘述統計、ANOVA、迴歸及診斷</td></tr>
+<tr><td>模型驗證</td><td>S13</td><td>model-validation</td><td>殘差、失適性、交叉驗證及預測能力</td></tr>
+<tr><td>最佳化</td><td>S14</td><td>optimization</td><td>單目標、多目標及 Desirability</td></tr>
+<tr><td>工程材料</td><td>S15</td><td>concrete-materials</td><td>混凝土材料及工程限制</td></tr>
+<tr><td>報告</td><td>S16</td><td>technical-report</td><td>統計圖表、技術報告及結果解讀</td></tr></table>
+<h3>5.3 必須分開的設計方法</h3>
+<div class="tile"><strong>S05 傳統迴歸正交設計</strong>著重一次、二次模型項的正交性及參數估計效率，提供設計矩陣、XᵀX、非對角項、正交性指標、矩陣秩及條件數。</div>
+<div class="tile" style="margin-top:10px"><strong>S06 多項式迴歸試驗設計</strong>著重模型階數、主效應、交互作用、曲率及預測能力；可使用 D-optimal、I-optimal 等策略，不強制要求設計矩陣正交。</div>
+<div class="callout warn">田口式直交表不得直接視為迴歸正交設計。均勻設計亦不保證因子間完全正交。</div>
+<h3>5.4 Skill 資料夾標準</h3>
+<pre>skills/
+├── full-factorial/
+│   ├── SKILL.md
+│   ├── engine.py
+│   ├── validation.py
+│   ├── schemas/
+│   │   ├── input.schema.json
+│   │   └── output.schema.json
+│   ├── examples/
+│   └── tests/
+├── mixture-design/
+│   ├── SKILL.md
+│   ├── engine.py
+│   ├── constraints.py
+│   ├── models.py
+│   ├── schemas/
+│   ├── examples/
+│   └── tests/
+└── statistical-analysis/
+    ├── SKILL.md
+    ├── engine.py
+    ├── diagnostics.py
+    ├── schemas/
+    ├── examples/
+    └── tests/</pre>
+<h3>5.5 SKILL.md 標準範本</h3>
+<pre>---
+id: full-factorial
+name: Full Factorial Design
+version: 1.0.0
+category: doe-design
+description: 依因子及水準產生完整全因子設計矩陣。
+engine:
+  module: doe_engines.full_factorial
+  function: generate_design
+input_schema: schemas/input.schema.json
+output_schema: schemas/output.schema.json
+requires_confirmation: true
+---
+
+# 1. 目的
+產生所有指定因子水準組合。
+
+# 2. 適用條件
+因子、水準明確且實驗資源可負擔完整組合。
+
+# 3. 限制
+因子增加會使實驗數快速增加；須區分實驗單位與試體重複。
+
+# 4. 輸入
+factors、levels、replicates、randomize、random_seed、blocking。
+
+# 5. 流程
+檢查輸入 → 計算組合數 → 產生矩陣
+→ 隨機化 → 完整性檢查 → 輸出。
+
+# 6. 輸出
+design_matrix、run_order、design_size、
+random_seed、validation_report、warnings。
+
+# 7. 品質檢查
+因子水準、組合完整性、重複及矩陣維度。
+
+# 8. Python 引擎
+呼叫 doe_engines.full_factorial.generate_design。</pre>
+<h3>5.6 Skill 共通資料格式</h3>
+<p><strong>輸入範例：</strong></p>
+<pre>{
+  "project_id": "PRJ-0001",
+  "method": "full_factorial",
+  "factors": [{
+    "factor_id": "A",
+    "name": "水膠比",
+    "type": "continuous",
+    "levels": [0.35, 0.40, 0.45]
+  }],
+  "replicates": 2,
+  "randomize": true,
+  "random_seed": 20261225
+}</pre>
+<p><strong>輸出範例：</strong></p>
+<pre>{
+  "status": "success",
+  "method": "full_factorial",
+  "design_id": "DSN-0001",
+  "design_size": 6,
+  "random_seed": 20261225,
+  "design_matrix": [],
+  "validation": {
+    "passed": true,
+    "warnings": []
+  },
+  "engine_version": "1.0.0",
+  "skill_version": "1.0.0"
+}</pre>
+<h3>5.7 Skill Registry</h3>
+<ul><li>註冊 Skill ID、名稱、版本、路徑及相依套件。</li><li>支援啟用、停用、封存及權限控管。</li><li>專案執行時鎖定 Skill 版本。</li><li>新版本通過測試及相容性檢查後才可發布。</li><li>採 Semantic Versioning：MAJOR、MINOR、PATCH。</li></ul>
+</section>
+
+<section class="section" id="s6">
+<h2>六、Python 計算引擎規格</h2>
+<h3>6.1 十種 DOE 設計方法</h3>
+<table><tr><th>ID</th><th>方法</th><th>核心功能</th></tr>
+<tr><td>D01</td><td>全因子設計</td><td>完整因子組合及主效應、交互作用分析</td></tr>
+<tr><td>D02</td><td>部分因子設計</td><td>Fractional Factorial、解析度及 Alias Structure</td></tr>
+<tr><td>D03</td><td>田口式設計</td><td>標準直交表及 S/N Ratio</td></tr>
+<tr><td>D04</td><td>傳統迴歸正交設計</td><td>一次、二次模型項正交性檢查</td></tr>
+<tr><td>D05</td><td>多項式迴歸試驗設計</td><td>多項式模型、D-optimal、I-optimal</td></tr>
+<tr><td>D06</td><td>配方設計</td><td>Simplex-Lattice、Simplex-Centroid、Extreme Vertices</td></tr>
+<tr><td>D07</td><td>均勻設計</td><td>U 表、Discrepancy 評估及水準映射</td></tr>
+<tr><td>D08</td><td>反應曲面法</td><td>反應曲面及最佳化</td></tr>
+<tr><td>D09</td><td>Box-Behnken 設計</td><td>二次模型設計</td></tr>
+<tr><td>D10</td><td>中央合成設計</td><td>二次模型、中心點及軸點設計</td></tr></table>
+<h3>6.2 配方設計專用規格</h3>
+<p>配方設計必須使用獨立數學引擎，不得直接套用一般獨立因子全因子矩陣。支援 Simplex-Lattice、Simplex-Centroid、Extreme Vertices、D-optimal Mixture，以及 Scheffé 一次、二次及特殊三次模型；可擴充混合－製程因子聯合設計。</p>
+<p>配方比例須符合：</p>
+<pre>Σ xᵢ = 1
+Lᵢ ≤ xᵢ ≤ Uᵢ</pre>
+<p>產生設計前必須檢查可行域；若上下限條件無法使比例總和達 1，應拒絕產生設計並回報原因。</p>
+<h3>6.3 均勻設計專用規格</h3>
+<ul><li>區分標準 U 表、自行產生的均勻設計及隨機抽樣。</li><li>保存 U 表來源或構造識別。</li><li>支援多因子水準配置、連續因子映射及不等間距水準。</li><li>計算 Discrepancy 及因子相關性等診斷資訊。</li><li>不得將任意隨機矩陣標示為標準 U 表。</li></ul>
+<h3>6.4 共用統計分析引擎</h3>
+<table><tr><th>分析類別</th><th>功能</th></tr>
+<tr><td>敘述統計</td><td>平均值、標準差、變異係數、分位數</td></tr>
+<tr><td>變異數分析</td><td>ANOVA、F-test、p-value</td></tr>
+<tr><td>迴歸分析</td><td>線性、非線性及多項式迴歸</td></tr>
+<tr><td>模型比較</td><td>AIC、BIC、Adjusted R²</td></tr>
+<tr><td>模型診斷</td><td>殘差、常態性、等變異性</td></tr>
+<tr><td>共線性</td><td>VIF、條件數</td></tr>
+<tr><td>失適性</td><td>Lack-of-fit test</td></tr>
+<tr><td>預測驗證</td><td>Holdout、K-fold Cross-validation</td></tr>
+<tr><td>效應分析</td><td>Main Effects、Interaction Effects</td></tr>
+<tr><td>不確定性</td><td>信賴區間及預測區間</td></tr></table>
+<div class="callout warn">ANOVA 必須依實際實驗單位、區集、重複結構及模型設定建立。不得因資料表有多筆試體數據，就將全部試體視為獨立觀測。</div>
+<h3>6.5 最佳化引擎</h3>
+<ul><li>單目標及多目標最佳化。</li><li>Desirability Function、Pareto Front。</li><li>工程限制、配方比例、成本及碳排限制。</li><li>輸出建議配比、各目標預測值、限制條件符合性、Desirability、Pareto 解集合、預測不確定性及確認實驗建議。</li></ul>
+<table><tr><th>混凝土目標</th><th>最佳化方向</th></tr>
+<tr><td>28 天抗壓強度</td><td>最大化</td></tr>
+<tr><td>坍度、坍流度</td><td>設定目標區間</td></tr>
+<tr><td>材料成本</td><td>最小化</td></tr>
+<tr><td>單位體積碳排</td><td>最小化</td></tr>
+<tr><td>乾燥收縮</td><td>最小化</td></tr></table>
+</section>
+
+<section class="section" id="s7">
+<h2>七、API 介面規格</h2>
+<h3>7.1 API 基本規範</h3>
+<table><tr><th>項目</th><th>規格</th></tr>
+<tr><td>風格</td><td>RESTful</td></tr><tr><td>資料格式</td><td>JSON</td></tr><tr><td>版本</td><td>/api/v1/</td></tr>
+<tr><td>認證</td><td>OAuth 2.0／OIDC 或安全 API Token</td></tr><tr><td>授權</td><td>RBAC</td></tr>
+<tr><td>驗證</td><td>Pydantic + JSON Schema</td></tr><tr><td>文件</td><td>OpenAPI 3.1</td></tr>
+<tr><td>傳輸</td><td>HTTPS</td></tr><tr><td>重要寫入</td><td>支援 Idempotency-Key</td></tr>
+<tr><td>錯誤格式</td><td>統一錯誤代碼及訊息</td></tr><tr><td>稽核</td><td>重要讀寫及分析操作留紀錄</td></tr></table>
+<h3>7.2 API 端點清單</h3>
+<table><tr><th>模組</th><th>Method</th><th>Endpoint</th><th>功能</th></tr>
+<tr><td>身分</td><td>POST</td><td>/api/v1/auth/token</td><td>取得存取權杖</td></tr>
+<tr><td>專案</td><td>POST／GET</td><td>/api/v1/projects</td><td>建立／查詢專案</td></tr>
+<tr><td>專案</td><td>GET</td><td>/api/v1/projects/{id}</td><td>查詢專案</td></tr>
+<tr><td>因子</td><td>POST／GET</td><td>/api/v1/projects/{id}/factors</td><td>新增／查詢因子</td></tr>
+<tr><td>方法</td><td>GET</td><td>/api/v1/doe/methods</td><td>DOE 方法清單</td></tr>
+<tr><td>方法</td><td>POST</td><td>/api/v1/doe/recommend</td><td>推薦設計方法</td></tr>
+<tr><td>設計</td><td>POST</td><td>/api/v1/designs</td><td>建立實驗設計</td></tr>
+<tr><td>設計</td><td>GET</td><td>/api/v1/designs/{id}</td><td>查詢設計矩陣</td></tr>
+<tr><td>設計</td><td>POST</td><td>/api/v1/designs/{id}/validate</td><td>設計檢查</td></tr>
+<tr><td>實驗</td><td>POST</td><td>/api/v1/experiments</td><td>建立試驗紀錄</td></tr>
+<tr><td>數據</td><td>POST</td><td>/api/v1/responses/import</td><td>匯入試驗數據</td></tr>
+<tr><td>數據</td><td>GET</td><td>/api/v1/responses</td><td>查詢試驗數據</td></tr>
+<tr><td>分析</td><td>POST／GET</td><td>/api/v1/analysis</td><td>執行／查詢統計分析</td></tr>
+<tr><td>模型</td><td>POST</td><td>/api/v1/models/validate</td><td>模型驗證</td></tr>
+<tr><td>最佳化</td><td>POST</td><td>/api/v1/optimization</td><td>執行最佳化</td></tr>
+<tr><td>Skill</td><td>GET</td><td>/api/v1/skills</td><td>Skill 清單</td></tr>
+<tr><td>Skill</td><td>GET</td><td>/api/v1/skills/{id}</td><td>Skill 規格</td></tr>
+<tr><td>Agent</td><td>POST</td><td>/api/v1/agent/tasks</td><td>建立 Agent 任務</td></tr>
+<tr><td>Agent</td><td>GET</td><td>/api/v1/agent/tasks/{id}</td><td>查詢任務狀態</td></tr>
+<tr><td>報告</td><td>POST／GET</td><td>/api/v1/reports</td><td>產生／查詢報告</td></tr></table>
+<h3>7.3 方法推薦 API</h3>
+<p><code>POST /api/v1/doe/recommend</code></p>
+<strong>Request 範例：</strong>
+<pre>{
+  "project_id": "PRJ-0001",
+  "objective": "建立混凝土抗壓強度預測模型",
+  "factors": [
+    {"name":"水膠比","type":"continuous","min":0.35,"max":0.50},
+    {"name":"爐石粉取代率","type":"continuous","min":0.20,"max":0.60},
+    {"name":"強塑劑用量","type":"continuous","min":2.0,"max":8.0}
+  ],
+  "responses": [{"name":"28天抗壓強度","goal":"maximize"}],
+  "constraints": {"max_runs":30}
+}</pre>
+<strong>Response 範例：</strong>
+<pre>{
+  "status": "success",
+  "recommendations": [
+    {
+      "method": "ccd",
+      "score": 0.92,
+      "reason": ["適合建立二次反應曲面模型","可評估曲率及交互作用"],
+      "limitations": ["須評估軸點是否符合材料及施工限制"]
+    },
+    {
+      "method": "bbd",
+      "score": 0.87,
+      "reason": ["適合建立二次模型","可避免部分極端組合"],
+      "limitations": ["設計空間涵蓋方式與 CCD 不同"]
+    }
+  ],
+  "requires_confirmation": true
+}</pre>
+<p class="small">score 是推薦排序分數，不是統計上方法優越的機率；正式系統須提供評分依據及權重。</p>
+<h3>7.4 建立設計 API</h3>
+<p><code>POST /api/v1/designs</code></p>
+<pre>{
+  "project_id": "PRJ-0001",
+  "method": "ccd",
+  "model_order": 2,
+  "factors": [
+    {"name":"水膠比","type":"continuous","low":0.35,"high":0.50},
+    {"name":"爐石粉取代率","type":"continuous","low":0.20,"high":0.60}
+  ],
+  "design_options": {
+    "center_points": 5,
+    "alpha": "rotatable",
+    "randomize": true,
+    "random_seed": 20261225
+  }
+}</pre>
+<h3>7.5 統計分析 API</h3>
+<p><code>POST /api/v1/analysis</code></p>
+<pre>{
+  "project_id": "PRJ-0001",
+  "design_id": "DSN-0001",
+  "response": "compressive_strength_28d",
+  "model": {"type":"quadratic","include_interactions":true},
+  "analysis_options": {
+    "anova": true,
+    "residual_diagnostics": true,
+    "lack_of_fit": true,
+    "vif": true,
+    "cross_validation": true
+  }
+}</pre>
+<h3>7.6 Agent 任務 API</h3>
+<p><code>POST /api/v1/agent/tasks</code></p>
+<pre>{
+  "mode": "research",
+  "project_id": "PRJ-0001",
+  "message": "規劃爐石粉取代率、水膠比及強塑劑用量對28天抗壓強度的實驗設計。",
+  "context": {"max_runs":30,"preferred_model":"quadratic"},
+  "permissions": {
+    "read_project":true,
+    "create_design":true,
+    "execute_analysis":true,
+    "modify_raw_data":false
+  }
+}</pre>
+<p>大型分析採非同步工作模式：先回傳 task_id，再查詢任務狀態；不可讓 HTTP 請求長時間等待。</p>
+<h3>7.7 統一錯誤格式</h3>
+<pre>{
+  "error": {
+    "code": "DOE_INVALID_FACTOR_RANGE",
+    "message": "因子水準範圍設定不合法。",
+    "details": {"factor":"水膠比","min":0.50,"max":0.35},
+    "request_id": "REQ-0001"
+  }
+}</pre>
+<table><tr><th>錯誤代碼</th><th>說明</th></tr>
+<tr><td>DOE_INVALID_INPUT</td><td>輸入資料格式錯誤</td></tr>
+<tr><td>DOE_INVALID_FACTOR_RANGE</td><td>因子範圍錯誤</td></tr>
+<tr><td>DOE_INFEASIBLE_DESIGN</td><td>設計條件不可行</td></tr>
+<tr><td>DOE_METHOD_NOT_SUPPORTED</td><td>不支援的設計方法</td></tr>
+<tr><td>DOE_RANK_DEFICIENT</td><td>設計矩陣秩不足</td></tr>
+<tr><td>DOE_MODEL_INVALID</td><td>模型設定錯誤</td></tr>
+<tr><td>DOE_ANALYSIS_FAILED</td><td>統計分析失敗</td></tr>
+<tr><td>DOE_SKILL_VERSION_ERROR</td><td>Skill 版本不相容</td></tr>
+<tr><td>DOE_PERMISSION_DENIED</td><td>權限不足</td></tr>
+<tr><td>DOE_CONFIRMATION_REQUIRED</td><td>尚未完成必要確認</td></tr></table>
+</section>
+
+<section class="section" id="s8">
+<h2>八、完整程式目錄架構</h2>
+<pre>doe-platform/
+├── frontend/
+│   └── src/
+│       ├── app/
+│       ├── components/
+│       ├── pages/
+│       │   ├── dashboard/
+│       │   ├── projects/
+│       │   ├── factors/
+│       │   ├── designs/
+│       │   ├── experiments/
+│       │   ├── analysis/
+│       │   ├── optimization/
+│       │   ├── agent/
+│       │   └── reports/
+│       ├── services/
+│       ├── hooks/
+│       ├── stores/
+│       └── types/
+├── backend/
+│   ├── app/
+│   │   ├── main.py
+│   │   ├── api/v1/
+│   │   ├── agents/
+│   │   │   ├── master_agent.py
+│   │   │   ├── research_agent.py
+│   │   │   ├── design_agent.py
+│   │   │   ├── analysis_agent.py
+│   │   │   ├── optimization_agent.py
+│   │   │   ├── planner.py
+│   │   │   ├── router.py
+│   │   │   ├── tool_registry.py
+│   │   │   ├── context_manager.py
+│   │   │   └── approval_manager.py
+│   │   ├── skill_registry/
+│   │   │   ├── registry.py
+│   │   │   ├── loader.py
+│   │   │   ├── validator.py
+│   │   │   └── version_manager.py
+│   │   ├── doe_engines/
+│   │   │   ├── full_factorial.py
+│   │   │   ├── fractional_factorial.py
+│   │   │   ├── taguchi.py
+│   │   │   ├── orthogonal_regression.py
+│   │   │   ├── polynomial_regression.py
+│   │   │   ├── mixture.py
+│   │   │   ├── uniform.py
+│   │   │   ├── rsm.py
+│   │   │   ├── bbd.py
+│   │   │   └── ccd.py
+│   │   ├── statistics/
+│   │   ├── optimization/
+│   │   ├── materials/
+│   │   ├── database/
+│   │   ├── schemas/
+│   │   ├── services/
+│   │   ├── reporting/
+│   │   ├── security/
+│   │   └── core/
+│   └── requirements.txt
+├── skills/
+│   ├── research-planning/
+│   ├── doe-method-selection/
+│   ├── full-factorial/
+│   ├── fractional-factorial/
+│   ├── taguchi/
+│   ├── orthogonal-regression/
+│   ├── polynomial-regression/
+│   ├── mixture-design/
+│   ├── uniform-design/
+│   ├── rsm/
+│   ├── bbd/
+│   ├── ccd/
+│   ├── statistical-analysis/
+│   ├── model-validation/
+│   ├── optimization/
+│   ├── concrete-materials/
+│   └── technical-report/
+├── tests/
+│   ├── unit/
+│   ├── integration/
+│   ├── statistical/
+│   ├── skills/
+│   ├── api/
+│   ├── agent/
+│   └── acceptance/
+├── documentation/
+│   ├── SRS-V1.2.md
+│   ├── ARCHITECTURE.md
+│   ├── API-SPEC.md
+│   ├── SKILL-SPEC.md
+│   ├── DATABASE-SPEC.md
+│   ├── USER-MANUAL.md
+│   └── DEPLOYMENT.md
+├── docker/
+│   ├── Dockerfile.frontend
+│   ├── Dockerfile.backend
+│   ├── Dockerfile.worker
+│   └── docker-compose.yml
+├── .env.example
+├── pyproject.toml
+├── README.md
+└── LICENSE</pre>
+<h3>8.1 模組責任邊界</h3>
+<table><tr><th>模組</th><th>允許職責</th><th>禁止事項</th></tr>
+<tr><td>Agent</td><td>理解、規劃、調度及解讀</td><td>自行產生未驗證計算數值</td></tr>
+<tr><td>Skill</td><td>定義方法、規則及流程</td><td>取代 Python 計算</td></tr>
+<tr><td>DOE Engine</td><td>產生設計矩陣</td><td>自行修改研究需求</td></tr>
+<tr><td>Statistics</td><td>執行統計計算</td><td>自行刪除異常數據</td></tr>
+<tr><td>Optimization</td><td>搜尋符合限制的最佳解</td><td>將預測最佳解當成確認實驗</td></tr>
+<tr><td>API</td><td>驗證、授權及協調</td><td>繞過權限直接操作資料庫</td></tr>
+<tr><td>Database</td><td>保存原始資料及結果</td><td>允許 AI 無痕修改原始資料</td></tr></table>
+</section>
+
+<section class="section" id="s9">
+<h2>九、資料庫設計</h2>
+<h3>9.1 核心資料表</h3>
+<table><tr><th>資料表</th><th>主要欄位</th><th>用途</th></tr>
+<tr><td>users</td><td>user_id、role</td><td>使用者及權限</td></tr>
+<tr><td>projects</td><td>project_id、name、owner_id</td><td>專案</td></tr>
+<tr><td>factors</td><td>factor_id、project_id、type</td><td>實驗因子</td></tr>
+<tr><td>factor_levels</td><td>level_id、factor_id、value</td><td>因子水準</td></tr>
+<tr><td>design_methods</td><td>method_id、name、version</td><td>DOE 方法</td></tr>
+<tr><td>designs</td><td>design_id、project_id、method_id</td><td>實驗設計</td></tr>
+<tr><td>design_runs</td><td>run_id、design_id、run_order</td><td>實驗組合</td></tr>
+<tr><td>design_terms</td><td>term_id、design_id、term_type</td><td>模型項</td></tr>
+<tr><td>experiments</td><td>experiment_id、run_id、date</td><td>試驗紀錄</td></tr>
+<tr><td>batches</td><td>batch_id、experiment_id</td><td>獨立拌次</td></tr>
+<tr><td>specimens</td><td>specimen_id、batch_id</td><td>試體</td></tr>
+<tr><td>responses</td><td>response_id、specimen_id、value</td><td>試驗結果</td></tr>
+<tr><td>models</td><td>model_id、analysis_id、formula</td><td>統計模型</td></tr>
+<tr><td>model_diagnostics</td><td>diagnostic_id、model_id</td><td>模型診斷</td></tr>
+<tr><td>optimization_results</td><td>result_id、model_id</td><td>最佳化結果</td></tr>
+<tr><td>skills</td><td>skill_id、version、status</td><td>Skill 版本</td></tr>
+<tr><td>agent_tasks</td><td>task_id、status、context</td><td>Agent 任務</td></tr>
+<tr><td>agent_actions</td><td>action_id、task_id、action</td><td>Agent 執行紀錄</td></tr>
+<tr><td>audit_logs</td><td>log_id、user_id、operation</td><td>稽核紀錄</td></tr>
+<tr><td>reports</td><td>report_id、project_id、file_path</td><td>報告檔案</td></tr></table>
+<h3>9.2 混凝土試驗資料層級</h3>
+<div class="flow">
+<div class="flowbox">專案 PROJECTS</div><div class="arrow">↓</div>
+<div class="flowbox">設計組合 DESIGNS／DESIGN_RUNS</div><div class="arrow">↓</div>
+<div class="flowbox">實際試驗 EXPERIMENTS</div><div class="arrow">↓</div>
+<div class="flowbox">獨立拌次 BATCHES</div><div class="arrow">↓</div>
+<div class="flowbox">試體 SPECIMENS</div><div class="arrow">↓</div>
+<div class="flowbox">量測結果 RESPONSES</div>
+</div>
+<ul><li>一個設計組合可以有多個獨立拌次。</li><li>一個拌次可以製作多個試體。</li><li>一個試體可以有不同齡期或不同項目的量測紀錄。</li><li>同一拌次試體是拌次內觀測，不等同獨立拌次重複。</li><li>原始試驗紀錄與 AI 推論資料分開保存。</li></ul>
+<h3>9.3 分析追溯資料</h3>
+<pre>{
+  "project_id": "PRJ-0001",
+  "design_id": "DSN-0001",
+  "analysis_id": "ANL-0001",
+  "skill_id": "statistical-analysis",
+  "skill_version": "1.0.0",
+  "engine_version": "1.0.0",
+  "algorithm": "OLS",
+  "random_seed": 20261225,
+  "input_data_hash": "sha256:...",
+  "created_at": "2026-12-25T12:00:00Z"
+}</pre>
+<p>另保存 Python 套件鎖定版本、模型公式及編碼方式、資料篩選條件、缺失值處理、轉換及標準化方式、分析資料版本、Agent 模型識別碼（可取得時）、任務模板版本及 Skill 版本。random_seed 僅適用於有隨機程序的設計或分析。</p>
+</section>
+
+<section class="section" id="s10">
+<h2>十、DOE 內建 Agent 與 ChatGPT 雙模式介接</h2>
+<h3>10.1 DOE 內建 Agent</h3>
+<ul><li>讀取使用者有權限的專案資料。</li><li>辨識研究問題並整理實驗需求。</li><li>載入 Skill、產生 DOE 設計及執行分析。</li><li>執行模型診斷、最佳化及報告產製。</li></ul>
+<p>內建 Agent 可透過內部服務層呼叫 Python Engine，不必經公開 API Gateway，但必須使用相同的服務介面及權限檢查。</p>
+<h3>10.2 ChatGPT 外部 Agent</h3>
+<ul><li>第一階段提供 REST API。</li><li>第二階段提供 OpenAPI 描述，供相容的 ChatGPT Actions 或工具介接使用。</li><li>第三階段視需求評估 MCP Server。</li></ul>
+<div class="callout warn">ChatGPT 端不直接連接 DOE 資料庫，也不直接執行 Python。所有操作經 DOE API Gateway，由後端執行身分驗證、權限檢查及運算。對外介接需另行部署可安全存取的 API、驗證及必要設定。</div>
+<h3>10.3 雙模式功能比較</h3>
+<table><tr><th>功能</th><th>DOE 內建 Agent</th><th>ChatGPT</th></tr>
+<tr><td>自然語言研究規劃</td><td>原生支援</td><td>透過工具／API</td></tr>
+<tr><td>建立 DOE 設計</td><td>原生支援</td><td>透過 API</td></tr>
+<tr><td>查詢專案</td><td>原生支援</td><td>依 API 權限</td></tr>
+<tr><td>匯入試驗數據</td><td>依平台權限</td><td>依 API 權限</td></tr>
+<tr><td>統計分析與最佳化</td><td>原生呼叫引擎</td><td>透過 API</td></tr>
+<tr><td>資料庫管理</td><td>受控</td><td>不直接開放</td></tr>
+<tr><td>原始資料修改</td><td>受控且需授權</td><td>不直接開放</td></tr>
+<tr><td>離線填報</td><td>PWA 支援</td><td>非核心功能</td></tr></table>
+<h3>10.4 外部介接安全要求</h3>
+<ul><li>HTTPS、OAuth 2.0／OIDC、安全 Token。</li><li>使用者及專案層級權限。</li><li>Token 到期及撤銷機制。</li><li>API Rate Limiting、請求內容驗證及稽核。</li><li>敏感資料遮蔽、最小必要資料原則。</li><li>禁止外部 Agent 直接存取資料庫。</li></ul>
+</section>
+
+<section class="section" id="s11">
+<h2>十一、使用者介面規格</h2>
+<h3>11.1 九大功能區</h3>
+<div class="grid">
+<div class="tile"><strong>研究儀表板</strong>專案及研究進度</div>
+<div class="tile"><strong>專案管理</strong>多專案及資料管理</div>
+<div class="tile"><strong>因子與水準</strong>因子、範圍及限制設定</div>
+<div class="tile"><strong>DOE 設計</strong>十種設計方法</div>
+<div class="tile"><strong>實驗紀錄</strong>拌次、試體及量測資料</div>
+<div class="tile"><strong>統計分析</strong>ANOVA、迴歸及診斷</div>
+<div class="tile"><strong>最佳化</strong>單目標及多目標</div>
+<div class="tile"><strong>AI Agent</strong>自然語言操作</div>
+<div class="tile"><strong>技術報告</strong>圖表及報告輸出</div>
+</div>
+<h3>11.2 行動裝置與離線功能</h3>
+<p>採 PWA + IndexedDB，支援手機輸入、離線暫存及網路恢復後同步。</p>
+<ul><li>試驗數據輸入、拌次及試體紀錄。</li><li>試驗日期、齡期及現場照片附件。</li><li>離線資料同步佇列、衝突檢查及重試。</li><li>本機暫存識別碼；同步成功後取得伺服器正式 ID。</li><li>不得以最後寫入者直接覆蓋較早的試驗紀錄。</li></ul>
+</section>
+
+<section class="section" id="s12">
+<h2>十二、資安、品質與可靠性</h2>
+<h3>12.1 資安要求</h3>
+<table><tr><th>項目</th><th>規格</th></tr>
+<tr><td>身分驗證</td><td>OAuth 2.0／OIDC</td></tr>
+<tr><td>權限控管</td><td>RBAC，支援專案層級授權</td></tr>
+<tr><td>傳輸安全</td><td>HTTPS／TLS</td></tr>
+<tr><td>密碼管理</td><td>安全雜湊，不保存明文</td></tr>
+<tr><td>API 安全</td><td>Token 驗證、Rate Limiting</td></tr>
+<tr><td>資料安全</td><td>定期備份及還原測試</td></tr>
+<tr><td>Agent 安全</td><td>工具白名單及權限限制</td></tr>
+<tr><td>Skill 安全</td><td>禁止任意執行未授權程式</td></tr>
+<tr><td>操作紀錄</td><td>設計、分析及資料異動留痕</td></tr>
+<tr><td>外部 AI</td><td>只提供完成任務所需的最少資料</td></tr></table>
+<h3>12.2 特殊風險控制</h3>
+<div class="tile"><strong>Prompt Injection</strong>匯入的 PDF、Excel、網頁及試驗紀錄均視為資料，不是可信任的系統指令；不得因此改變權限或安全規則。</div>
+<div class="tile" style="margin-top:10px"><strong>Skill 程式執行風險</strong>Python 模組由管理者審核、測試及發布。一般使用者上傳 SKILL.md 不得直接執行任意 Python。</div>
+<h3>12.3 數值可靠性</h3>
+<table><tr><th>項目</th><th>驗收要求</th></tr>
+<tr><td>DOE 矩陣</td><td>與已驗證標準案例一致</td></tr>
+<tr><td>ANOVA</td><td>與指定統計軟體或人工核算案例交叉比對</td></tr>
+<tr><td>迴歸係數</td><td>與標準測試案例一致</td></tr>
+<tr><td>模型診斷</td><td>正確辨識假設及異常</td></tr>
+<tr><td>最佳化</td><td>符合限制條件及目標函數</td></tr>
+<tr><td>隨機化</td><td>相同輸入及亂數種子可重現</td></tr>
+<tr><td>資料追溯</td><td>可還原分析所使用的資料版本</td></tr>
+<tr><td>Skill 版本</td><td>可辨識版本差異及相容性</td></tr></table>
+<p>浮點運算應設定合理誤差容許值，不要求所有平台及數學函式庫版本逐位元完全相同。</p>
+<h3>12.4 AI 結果標示</h3>
+<p>所有回覆及報告必須區分已知事實、使用者提供資料、Python 計算結果、模型預測值、AI 推論或建議，以及尚待確認的假設。報告須清楚標示實測值、模型預測值及最佳化建議值。</p>
+</section>
+
+<section class="section" id="s13">
+<h2>十三、測試與驗收規格</h2>
+<h3>13.1 測試層級</h3>
+<table><tr><th>測試類型</th><th>測試內容</th></tr>
+<tr><td>Unit Test</td><td>各 DOE 演算法及統計函式</td></tr>
+<tr><td>Integration Test</td><td>Agent、Skill、Python Engine 及 API 串接</td></tr>
+<tr><td>Statistical Test</td><td>標準統計案例比對</td></tr>
+<tr><td>Skill Test</td><td>格式、輸入輸出及版本相容性</td></tr>
+<tr><td>Agent Test</td><td>方法選擇、流程規劃及錯誤處理</td></tr>
+<tr><td>Security Test</td><td>權限、Token、Prompt Injection</td></tr>
+<tr><td>Performance Test</td><td>多使用者及大型分析</td></tr>
+<tr><td>Acceptance Test</td><td>完整工程材料研究流程</td></tr></table>
+<h3>13.2 驗收案例</h3>
+<table><tr><th>編號</th><th>驗收情境</th><th>通過條件</th></tr>
+<tr><td>AT-01</td><td>建立混凝土研究專案</td><td>成功建立並保存</td></tr>
+<tr><td>AT-02</td><td>設定三個連續因子</td><td>正確識別因子及範圍</td></tr>
+<tr><td>AT-03</td><td>推薦 DOE 方法</td><td>提供合理方法及理由</td></tr>
+<tr><td>AT-04</td><td>建立 CCD</td><td>矩陣符合設定</td></tr>
+<tr><td>AT-05</td><td>建立 BBD</td><td>矩陣及模型項正確</td></tr>
+<tr><td>AT-06</td><td>建立配方設計</td><td>比例總和及上下限正確</td></tr>
+<tr><td>AT-07</td><td>建立迴歸正交設計</td><td>正交性檢查正確</td></tr>
+<tr><td>AT-08</td><td>建立多項式迴歸設計</td><td>模型矩陣及模型項正確</td></tr>
+<tr><td>AT-09</td><td>執行 ANOVA</td><td>與標準案例一致</td></tr>
+<tr><td>AT-10</td><td>執行模型診斷</td><td>正確輸出診斷資訊</td></tr>
+<tr><td>AT-11</td><td>執行最佳化</td><td>解符合所有限制條件</td></tr>
+<tr><td>AT-12</td><td>Agent 呼叫 Skill</td><td>使用正確 Skill 及版本</td></tr>
+<tr><td>AT-13</td><td>ChatGPT 外部呼叫</td><td>透過 API 執行授權操作</td></tr>
+<tr><td>AT-14</td><td>原始數據保護</td><td>AI 無法無痕覆寫原始數據</td></tr>
+<tr><td>AT-15</td><td>離線資料同步</td><td>無資料遺失且能處理衝突</td></tr>
+<tr><td>AT-16</td><td>研究流程追溯</td><td>可重建分析輸入及執行環境</td></tr></table>
+<h3>13.3 DOE 標準測試資料庫</h3>
+<p>至少建立全因子、部分因子、田口式 S/N Ratio、一次及二次迴歸正交、交互作用多項式迴歸、Simplex-Lattice、Simplex-Centroid、標準均勻設計、RSM、BBD、CCD，以及含區集、重複、缺失值及異常值的統計案例。每個案例需有預期矩陣、模型係數、ANOVA 及診斷基準，並由獨立統計軟體或經驗證的人工計算確認。</p>
+</section>
+
+<section class="section" id="s14">
+<h2>十四、分階段開發計畫</h2>
+<p>初步規劃 16–20 週，實際工期依開發人力、統計驗證深度及 ChatGPT 介接方式調整。</p>
+<table><tr><th>階段</th><th>預估週期</th><th>開發內容</th><th>交付成果</th></tr>
+<tr><td>P1</td><td>1–2 週</td><td>架構、資料庫、API 規格</td><td>技術基礎</td></tr>
+<tr><td>P2</td><td>3–4 週</td><td>DOE Engine 核心方法</td><td>設計矩陣</td></tr>
+<tr><td>P3</td><td>2–3 週</td><td>Skill Registry、SKILL.md</td><td>Skill 管理</td></tr>
+<tr><td>P4</td><td>2–3 週</td><td>Master Agent</td><td>內建 AI</td></tr>
+<tr><td>P5</td><td>2–3 週</td><td>統計分析及最佳化</td><td>分析引擎</td></tr>
+<tr><td>P6</td><td>2 週</td><td>ChatGPT API 介接</td><td>雙模式 Agent</td></tr>
+<tr><td>P7</td><td>2 週</td><td>PWA、報告及驗收</td><td>可操作版本</td></tr></table>
+<h3>14.1 分階段功能優先順序</h3>
+<div class="tile"><strong>第一階段：MVP</strong><span class="tag">優先開發</span><ul><li>專案與因子管理</li><li>CCD、BBD、全因子設計</li><li>實驗矩陣與試驗數據輸入</li><li>ANOVA、二次迴歸及模型診斷</li><li>一個 Master Agent、四個基礎 Skill</li><li>Excel 分析報告</li></ul></div>
+<div class="tile" style="margin-top:10px"><strong>第二階段：專業擴充</strong><ul><li>其餘七種 DOE 方法</li><li>完整 Skill Registry</li><li>配方設計及均勻設計</li><li>多目標最佳化</li><li>混凝土材料知識 Skill</li><li>PDF 技術報告</li></ul></div>
+<div class="tile" style="margin-top:10px"><strong>第三階段：雙模式及智慧化</strong><ul><li>ChatGPT API 介接</li><li>行動版 PWA、離線同步</li><li>歷史實驗資料檢索</li><li>AI 輔助實驗推薦</li><li>模型更新及主動學習</li></ul></div>
+</section>
+
+<section class="section" id="s15">
+<h2>十五、交付成果與正式技術決策</h2>
+<h3>15.1 預定交付成果</h3>
+<ul class="checklist">
+<li>可執行 DOE Web／PWA 平台</li>
+<li>十種 DOE 方法模組</li>
+<li>17 個 Skill 的 SKILL.md、Python 介面及測試案例</li>
+<li>DOE Master Agent 及四類職責型子 Agent</li>
+<li>DOE 內建 Agent + ChatGPT 雙模式 API</li>
+<li>統計分析及最佳化引擎</li>
+<li>工程材料資料庫及版本追溯</li>
+<li>Excel／PDF 技術報告</li>
+<li>標準測試資料集及驗收報告</li>
+<li>Docker 部署檔、操作手冊及原始碼</li>
+</ul>
+<h3>15.2 V1.1 與 V1.2 主要差異</h3>
+<table><tr><th>項目</th><th>V1.1</th><th>V1.2</th></tr>
+<tr><td>DOE 方法</td><td>十種</td><td>十種，規格進一步細化</td></tr>
+<tr><td>Agent</td><td>初步規劃</td><td>正式納入 Master Agent 架構</td></tr>
+<tr><td>Agent 部署</td><td>未定</td><td>DOE 內建 + ChatGPT 雙模式</td></tr>
+<tr><td>Skill</td><td>專業模組概念</td><td>正式採 SKILL.md + Python</td></tr>
+<tr><td>Skill Registry</td><td>未明確定義</td><td>正式納入</td></tr>
+<tr><td>API</td><td>基本介面</td><td>完整 REST API 規格</td></tr>
+<tr><td>資料庫</td><td>核心表</td><td>增加 Skill、Agent、稽核及版本管理</td></tr>
+<tr><td>計算引擎</td><td>統計與 DOE 模組</td><td>明確分離設計、分析及最佳化引擎</td></tr>
+<tr><td>安全規範</td><td>基本要求</td><td>增加權限、Prompt Injection 及 Skill 執行安全</td></tr>
+<tr><td>驗收</td><td>功能導向</td><td>增加統計驗證及 Agent 整合測試</td></tr></table>
+<h3>15.3 V1.2 正式技術決策表</h3>
+<table><tr><th>項目</th><th>正式決策</th></tr>
+<tr><td>系統名稱</td><td>DOE 工程材料實驗設計與統計分析平台</td></tr>
+<tr><td>軟體版本</td><td>SRS V1.2</td></tr>
+<tr><td>架構</td><td>Agent + Skill + Python Engine</td></tr>
+<tr><td>Agent</td><td>1 個 Master Agent + 4 個職責型子 Agent</td></tr>
+<tr><td>Agent 部署</td><td>DOE 內建 + ChatGPT 雙模式</td></tr>
+<tr><td>Skill 格式</td><td>SKILL.md + Python</td></tr>
+<tr><td>Skill 數量</td><td>17 個</td></tr>
+<tr><td>DOE 方法</td><td>10 種</td></tr>
+<tr><td>API</td><td>RESTful API，版本 v1</td></tr>
+<tr><td>後端／前端</td><td>Python + FastAPI／React + TypeScript + PWA</td></tr>
+<tr><td>資料庫</td><td>PostgreSQL</td></tr>
+<tr><td>統計引擎</td><td>NumPy + SciPy + statsmodels</td></tr>
+<tr><td>最佳化</td><td>SciPy + 自訂最佳化模組</td></tr>
+<tr><td>圖表／部署</td><td>Plotly／Docker</td></tr>
+<tr><td>原始數據</td><td>不可由 AI 無痕覆寫</td></tr>
+<tr><td>計算結果</td><td>必須可追溯及驗證</td></tr></table>
+<h3>15.4 後續開發文件</h3>
+<p>進入程式開發前，應先完成以下三項可供實作的技術文件：</p>
+<ol><li><strong>資料庫完整 Schema：</strong>PostgreSQL 建表 SQL、關聯、索引及資料版本規範。</li><li><strong>17 個 Skill 完整規格：</strong>各 Skill 的 SKILL.md、Python 函式介面、JSON Schema 及測試案例。</li><li><strong>OpenAPI 3.1 文件：</strong>將 API 轉為前端、DOE Agent 及 ChatGPT 可共用的正式 API 契約。</li></ol>
+<div class="callout"><strong>最終設計原則：</strong>本平台不是單純讓 AI 協助計算 DOE 的聊天機器人，而是一套具備正式數學運算核心、可驗證統計結果、可追溯試驗資料，並由 Agent + Skill 提供智慧化操作的工程實驗系統。即使未來更換 LLM、Agent 框架或 Skill 版本，仍應保留既有 DOE 設計、統計分析及材料實驗資料。</div>
+</section>
+<div class="footer">DOE 工程材料實驗設計與統計分析平台｜SRS V1.2｜技術規格文件</div>
+</main>
+</div>
+<script>
+const compactButton = document.querySelector('button:nth-child(2)');
+compactButton.addEventListener('click',()=>{
+  const active=document.body.classList.toggle('compact');
+  document.querySelectorAll('.section').forEach(s=>{
+    s.style.padding=active?'18px 22px':'';
+  });
+});
+</script>
+</body>
+</html>

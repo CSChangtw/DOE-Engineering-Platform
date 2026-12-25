@@ -1,0 +1,55 @@
+# DOE Engineering Platform
+
+工程材料實驗設計與統計分析平台（SRS V1.2）— 第一階段專案骨架。
+
+## 技術架構
+- Frontend: React + TypeScript + Vite（PWA-ready）
+- Backend: Python + FastAPI
+- Data: SQLAlchemy + SQLite（可切換 PostgreSQL）
+- Testing: pytest
+- Deployment: Docker Compose
+- AI: DOE Master Agent + SKILL.md / Python 混合式 Skills
+
+## 本階段範圍
+1. 建立前後端專案結構。
+2. 提供 FastAPI health endpoint。
+3. 建立專案資料模型與資料庫初始化。
+4. 建立 DOE 設計引擎共用介面與十種方法的待實作模組。
+5. 建立 Agent / Skill 契約。
+6. 建立基本測試與 Docker 部署骨架。
+
+> 注意：本骨架不宣稱十種 DOE 方法已完成。各方法須依方法規格逐一實作、驗證及建立測試案例後才能標示為可用。
+
+## 本機啟動（Backend）
+```bash
+cd backend
+python -m venv .venv
+# Windows: .venv\Scripts\activate
+# macOS/Linux: source .venv/bin/activate
+pip install -e ".[dev]"
+uvicorn app.main:app --reload
+```
+API 文件： http://127.0.0.1:8000/docs
+
+## 執行測試
+```bash
+cd backend
+pytest
+```
+
+## Docker
+```bash
+docker compose up --build
+```
+
+## 建議 GitHub 分支策略
+- `main`: 穩定版本
+- `develop`: 整合開發
+- `feature/*`: 個別功能
+- `release/*`: 候選版本
+
+## 工程資料治理原則
+- 原始試驗資料不可由 AI 或模型預測值覆寫。
+- 同一拌次多個試體須保留批次關聯，不可自動視為獨立拌次重複。
+- 每次設計與分析須記錄方法版本、參數、亂數種子及軟體版本。
+- 模型結果須附診斷資訊及適用範圍，不得只輸出最佳化答案。
