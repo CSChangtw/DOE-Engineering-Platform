@@ -1,0 +1,156 @@
+from datetime import UTC
+from typing import Any
+
+from fastapi import APIRouter
+from sqlalchemy import select
+
+from app.api.deps import Limit, Offset, SessionDep
+from app.api.ids import get_by_public_id, public_id
+from app.doe_engine.assembly import ENGINE_VERSION
+from app.doe_engine.base import DesignRequest
+from app.doe_engine.errors import DOEError
+from app.doe_engine.registry import METHODS, generate_design, resolve_method
+from app.models import Design, DesignRun, Factor, Project
+from app.schemas.design import (
+    DesignCheck,
+    DesignCreate,
+    DesignRead,
+    DesignSummary,
+    DesignValidation,
+    RunRead,
+)
+from app.schemas.factor import FactorCreate
+
+router = APIRouter(prefix="/designs", tags=["designs"])
+
+_RUN_FIELDS = tuple(RunRead.model_fields)
+
+
+def _summary_fields(design: Design) -> dict[str, Any]:
+    created_at = design.created_at
+    if created_at.tzinfo is None:  # SQLite drops the time zone; values are stored in UTC
+        created_at = created_at.replace(tzinfo=UTC)
+    return {
+        "design_id": public_id(Design, design.id),
+        "project_id": public_id(Project, design.project_id),
+        "method_id": design.method_id,
+        "method": METHODS[design.method_id],
+        "design_size": design.design_size,
+        "random_seed": design.details["random_seed"],
+        "engine_version": design.engine_version,
+        "created_at": created_at,
+    }
+
+
+def _stored_runs(design: Design) -> list[dict[str, Any]]:
+    return [{field: getattr(run, field) for field in _RUN_FIELDS} for run in design.runs]
+
+
+def _design_read(design: Design) -> DesignRead:
+    return DesignRead(
+        **_summary_fields(design),
+        factors=design.factors,
+        options=design.options,
+        details=design.details,
+        warnings=design.details["warnings"],
+        design_matrix=_stored_runs(design),
+    )
+
+
+def _project_factors(session: SessionDep, project: Project) -> list[dict[str, Any]]:
+    query = select(Factor).where(Factor.project_id == project.id).order_by(Factor.id)
+    return [
+        {
+            field: value
+            for field in FactorCreate.model_fields
+            if (value := getattr(factor, field)) is not None
+        }
+        for factor in session.scalars(query)
+    ]
+
+
+def _check_model_order(method_id: str, model_order: int | None) -> None:
+    allowed = (None, 2) if method_id in ("D09", "D10") else (None,)
+    if model_order not in allowed:
+        raise DOEError(
+            "DOE_MODEL_INVALID",
+            "此設計方法不支援指定的模型階數。",
+            method=METHODS[method_id],
+            model_order=model_order,
+        )
+
+
+@router.post("", status_code=201)
+def create_design(body: DesignCreate, session: SessionDep) -> DesignRead:
+    project = get_by_public_id(session, Project, body.project_id)
+    method_id = resolve_method(body.method)
+    _check_model_order(method_id, body.model_order)
+    if body.factors is None:
+        factors = _project_factors(session, project)
+    else:
+        factors = [factor.model_dump(exclude_none=True) for factor in body.factors]
+    options = dict(body.design_options)
+    seed = options.pop("random_seed", None)
+    result = generate_design(method_id, DesignRequest(factors, options, seed))
+
+    design = Design(
+        project_id=project.id,
+        method_id=method_id,
+        engine_version=result.metadata["engine_version"],
+        design_size=result.metadata["design_size"],
+        factors=factors,
+        options=options,
+        details=result.metadata,
+        runs=[DesignRun(**run) for run in result.runs],
+    )
+    session.add(design)
+    session.commit()
+    return _design_read(design)
+
+
+@router.get("")
+def list_designs(
+    project_id: str, session: SessionDep, limit: Limit = 50, offset: Offset = 0
+) -> list[DesignSummary]:
+    project = get_by_public_id(session, Project, project_id)
+    query = select(Design).where(Design.project_id == project.id).order_by(Design.id)
+    designs = session.scalars(query.limit(limit).offset(offset))
+    return [DesignSummary(**_summary_fields(design)) for design in designs]
+
+
+@router.get("/{design_id}")
+def get_design(design_id: str, session: SessionDep) -> DesignRead:
+    return _design_read(get_by_public_id(session, Design, design_id))
+
+
+@router.post("/{design_id}/validate")
+def validate_design(design_id: str, session: SessionDep) -> DesignValidation:
+    """Regenerate the design from its recorded inputs and compare it with the stored runs."""
+    design = get_by_public_id(session, Design, design_id)
+    stored = _stored_runs(design)
+    checks = [
+        DesignCheck(
+            name="design_size",
+            passed=len(stored) == design.design_size,
+            message=f"保存 {len(stored)} 次試驗，應有 {design.design_size} 次。",
+        )
+    ]
+    try:
+        result = generate_design(
+            design.method_id,
+            DesignRequest(design.factors, design.options, design.details["random_seed"]),
+        )
+        same = stored == [{"block": None, **run} for run in result.runs]
+        message = "依保存的輸入重新產生，結果一致。" if same else "與重新產生的設計矩陣不一致。"
+    except DOEError as exc:
+        same, message = False, f"無法重新產生設計：{exc.message}"
+    if not same and design.engine_version != ENGINE_VERSION:
+        message += f"設計由引擎 {design.engine_version} 產生，目前為 {ENGINE_VERSION}。"
+    checks.append(DesignCheck(name="reproducible", passed=same, message=message))
+    return DesignValidation(
+        design_id=design_id,
+        passed=all(check.passed for check in checks),
+        checks=checks,
+        diagnostics=design.details.get("diagnostics"),
+        warnings=design.details["warnings"],
+    )

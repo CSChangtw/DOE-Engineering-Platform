@@ -16,7 +16,7 @@ result.runs      # 每列含 run_order、std_order、replicate、point_type、co
 result.metadata  # 種子、引擎版本、診斷資訊、warnings
 ```
 
-請求不合法時拋出 `DOEError`，`code` 為 SRS 7.7 的錯誤代碼。目前尚無 `/designs` API。
+請求不合法時拋出 `DOEError`，`code` 為 SRS 7.7 的錯誤代碼。HTTP 介面見 `API.md`。
 
 ## 方法
 
@@ -26,7 +26,7 @@ result.metadata  # 種子、引擎版本、診斷資訊、warnings
 | D09 `bbd` | 3–7 個連續因子 | `center_points`（預設 3） |
 | D10 `ccd` | 2–8 個連續因子 | `center_points`（預設 5）、`alpha`、`scaling`、`fraction` |
 
-- `alpha`：`rotatable`（預設，F^¼，F 為因子點數）、`spherical`（√k）、`face`（1）或正數。
+- `alpha`：`rotatable`（預設，F^¼，F 為因子點數）、`spherical`（√k）、`face`（1）或不超過 10 的正數。
 - `scaling`：`circumscribed`（預設，`low`/`high` 為因子點，軸點會超出）或 `inscribed`（整個設計縮進 `low`/`high` 內）。使用 `inscribed` 時，編碼值與實際值的換算以 `metadata["coding"]` 為準。
 - `fraction`：k=5–8 可用 1，k=8 另可用 2；皆為解析度 V 以上。
 
@@ -35,7 +35,7 @@ result.metadata  # 種子、引擎版本、診斷資訊、warnings
 - `replicates`（預設 1）：整組設計的獨立重複，亦即獨立拌次。同一拌次的多個試體不算重複。
 - `blocking`：`"replicate"` 以每次重複為一個區集，並在區集內隨機化。
 - `randomize`（預設 true）：未提供種子時自動產生並記錄。
-- `max_runs`（預設 10000）：超過即拒絕。
+- `max_runs`（預設且最大 10000）：超過即拒絕。
 
 未列出的選項一律拒絕，不會默默忽略。
 

@@ -1,0 +1,52 @@
+# API：專案、因子與設計
+
+基底路徑為 `/api/v1`，互動文件在 `/docs`。**目前沒有登入與權限控管，請勿開放到公開網路。**
+
+| Method | 路徑 | 功能 |
+|---|---|---|
+| POST／GET | `/projects` | 建立／列出專案 |
+| GET | `/projects/{project_id}` | 查詢專案 |
+| POST／GET | `/projects/{project_id}/factors` | 新增／列出因子 |
+| GET | `/doe/methods` | 十種方法及可用狀態 |
+| POST | `/designs` | 產生並保存設計 |
+| GET | `/designs?project_id=…` | 列出專案的設計（不含矩陣） |
+| GET | `/designs/{design_id}` | 查詢設計與矩陣 |
+| POST | `/designs/{design_id}/validate` | 檢查保存的設計 |
+
+專案與設計清單可用 `limit`（預設 50，最大 200）與 `offset` 分頁。
+
+## 範例
+
+```bash
+B=http://127.0.0.1:8000/api/v1; H='content-type: application/json'
+curl -X POST $B/projects -H "$H" -d '{"name":"爐石粉混凝土"}'
+curl -X POST $B/projects/PRJ-0001/factors -H "$H" -d '{"name":"水膠比","low":0.35,"high":0.50}'
+curl -X POST $B/projects/PRJ-0001/factors -H "$H" -d '{"name":"爐石粉取代率","low":0.20,"high":0.60}'
+curl -X POST $B/designs -H "$H" -d '{"project_id":"PRJ-0001","method":"ccd","design_options":{"random_seed":20261225}}'
+curl -X POST $B/designs/DSN-0001/validate
+```
+
+## 規則
+
+- **因子**：連續因子給 `low`／`high`、數值 `levels`，或兩者都給（CCD、BBD 需要 `low`／`high`；全因子優先使用 `levels`）。類別因子給文字 `levels`。同一專案內名稱不可重複。
+- **設計的因子**：`factors` 省略時使用專案的全部因子，也可直接在請求中指定。設計會保存當時的因子副本。
+- **`design_options`**：引擎選項加上 `random_seed`，見 `DESIGN_ENGINES.md`。
+- **`model_order`**：CCD 與 BBD 只接受 2；全因子不接受此欄位。
+- **不可修改**：設計沒有更新或刪除端點，需要調整時請建立新設計。
+- **檢查**：`validate` 依保存的因子、選項與種子重新產生設計，並與保存的試驗逐列比對。
+
+## 錯誤
+
+一律採 SRS 7.7 格式。除 SRS 所列代碼外，另增：
+
+| 代碼 | HTTP | 說明 |
+|---|---|---|
+| `DOE_NOT_FOUND` | 404 | 找不到資料或路徑 |
+| `DOE_CONFLICT` | 409 | 專案中已有同名因子 |
+| `DOE_INTERNAL_ERROR` | 500 | 未預期的錯誤，可用 `request_id` 對照伺服器紀錄 |
+
+其餘 DOE 錯誤為 422。
+
+## 尚未實作的 SRS 項目
+
+認證與 RBAC、`Idempotency-Key`、稽核紀錄、`/doe/recommend`，以及因子的修改與刪除。

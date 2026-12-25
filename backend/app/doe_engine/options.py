@@ -5,7 +5,7 @@ from typing import Any
 from app.doe_engine.errors import DOEError
 
 COMMON_OPTIONS = {"replicates", "randomize", "blocking", "max_runs"}
-DEFAULT_MAX_RUNS = 10_000
+RUN_LIMIT = 10_000
 
 
 def check_known(options: dict[str, Any], extra: set[str]) -> None:
@@ -36,7 +36,11 @@ def get_choice(options: dict[str, Any], name: str, default: Any, choices: tuple)
 def check_size(options: dict[str, Any], base_runs: int) -> None:
     """Reject oversized designs before any matrix is built."""
     replicates = get_int(options, "replicates", 1, 1)
-    max_runs = get_int(options, "max_runs", DEFAULT_MAX_RUNS, 1)
+    max_runs = get_int(options, "max_runs", RUN_LIMIT, 1)
+    if max_runs > RUN_LIMIT:
+        raise DOEError(
+            "DOE_INVALID_INPUT", "max_runs 超過系統上限。", max_runs=max_runs, limit=RUN_LIMIT
+        )
     if base_runs * replicates > max_runs:
         raise DOEError(
             "DOE_INFEASIBLE_DESIGN", "所需試驗次數超過上限。",

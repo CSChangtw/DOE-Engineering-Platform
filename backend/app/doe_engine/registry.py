@@ -33,9 +33,13 @@ def list_methods():
     ]
 
 
-def generate_design(method: str, request: DesignRequest) -> DesignResult:
-    """Generate a design by method ID ("D10"), module name or SRS alias ("ccd")."""
-    engine = ENGINES.get(_ALIASES.get(method, method))
-    if engine is None:
+def resolve_method(method: str) -> str:
+    """Return the method ID for an ID ("D10"), module name or SRS alias ("ccd")."""
+    method_id = _ALIASES.get(method, method)
+    if method_id not in ENGINES:
         raise DOEError("DOE_METHOD_NOT_SUPPORTED", "不支援或尚未實作的設計方法。", method=method)
-    return engine.generate(request)
+    return method_id
+
+
+def generate_design(method: str, request: DesignRequest) -> DesignResult:
+    return ENGINES[resolve_method(method)].generate(request)

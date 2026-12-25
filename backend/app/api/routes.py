@@ -1,8 +1,11 @@
 from fastapi import APIRouter
 
+from app.api import designs, projects
 from app.doe_engine.registry import list_methods
 
 router = APIRouter()
+router.include_router(projects.router)
+router.include_router(designs.router)
 
 
 @router.get("/health", tags=["system"])
@@ -19,3 +22,8 @@ def capabilities():
         "available_methods": [m["id"] for m in methods if m["status"] == "available"],
         "implementation_status": "partial",
     }
+
+
+@router.get("/doe/methods", tags=["designs"])
+def doe_methods() -> list[dict[str, str]]:
+    return list_methods()

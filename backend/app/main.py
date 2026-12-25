@@ -2,8 +2,10 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
+from app.api.errors import install_error_handlers
 from app.api.routes import router
 from app.db.session import init_db
+from app.schemas.error import ErrorResponse
 
 
 @asynccontextmanager
@@ -18,7 +20,12 @@ app = FastAPI(
     description="工程材料實驗設計與統計分析平台 API",
     lifespan=lifespan,
 )
-app.include_router(router, prefix="/api/v1")
+install_error_handlers(app)
+app.include_router(
+    router,
+    prefix="/api/v1",
+    responses={status: {"model": ErrorResponse} for status in (404, 409, 422)},
+)
 
 
 @app.get("/", tags=["system"])

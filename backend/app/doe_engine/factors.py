@@ -8,9 +8,12 @@ from app.doe_engine.errors import DOEError
 
 
 def is_number(value: Any) -> bool:
-    return (
-        isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
-    )
+    if not isinstance(value, (int, float)) or isinstance(value, bool):
+        return False
+    try:
+        return math.isfinite(value)
+    except OverflowError:  # an int too large for a float
+        return False
 
 
 def _clean(value: float) -> float:
@@ -75,7 +78,7 @@ def parse_continuous(factor: dict[str, Any]) -> ContinuousFactor:
             "DOE_INVALID_INPUT", "此方法只適用於連續因子。", factor=name, type=kind
         )
     low, high = factor.get("low"), factor.get("high")
-    if not is_number(low) or not is_number(high) or low >= high:
+    if not is_number(low) or not is_number(high) or not 0 < high - low < math.inf:
         raise DOEError(
             "DOE_INVALID_FACTOR_RANGE", "因子水準範圍設定不合法。", factor=name, low=low, high=high
         )
