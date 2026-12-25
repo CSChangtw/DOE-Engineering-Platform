@@ -230,3 +230,13 @@ mixed,shapiro_w,0.98260078208569
 mixed,shapiro_p,0.977022722542141
 mixed,bp,0.392303924189655
 mixed,bp_p,0.531090840836311
+intervals,fit,47.6184375
+intervals,mean_low,46.0809192224748
+intervals,mean_high,49.1559557775252
+intervals,batch_low,44.2966785340542
+intervals,batch_high,50.9401964659458
+intervals,three_low,45.3262763992562
+intervals,three_high,49.9105986007438
+block_intervals,fit,81.452327210562
+block_intervals,mean_low,81.2887573956381
+block_intervals,mean_high,81.615897025486

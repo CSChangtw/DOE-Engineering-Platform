@@ -1,4 +1,4 @@
-import type { FactorSpec } from './api'
+import type { FactorSpec, GoalKind } from './api'
 
 export function num(value: number | null | undefined, digits = 4): string {
   if (value === null || value === undefined) return '—'
@@ -27,6 +27,13 @@ export const POINT_TYPES: Record<string, string> = {
   axial: '軸點',
   center: '中心點',
   edge: '邊點',
+}
+
+export const GOALS: Record<GoalKind, string> = {
+  maximize: '越高越好',
+  minimize: '越低越好',
+  target: '接近目標值',
+  range: '限制範圍',
 }
 
 export const age = (days: number) => (days === 0 ? '新拌' : `${days} 天`)

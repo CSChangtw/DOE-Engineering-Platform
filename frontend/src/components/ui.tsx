@@ -52,6 +52,16 @@ export function Field(props: { label: string; hint?: string; children: ReactNode
   )
 }
 
+export function Tile({ label, value, hint }: { label: string; value: string; hint?: string }) {
+  return (
+    <div className="tile">
+      <small>{label}</small>
+      <b>{value}</b>
+      {hint && <small>{hint}</small>}
+    </div>
+  )
+}
+
 export function Tabs(props: { items: { path: string; label: string }[]; current: string }) {
   return (
     <nav className="tabs">

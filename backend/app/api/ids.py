@@ -5,7 +5,15 @@ import re
 from sqlalchemy.orm import Session
 
 from app.doe_engine.errors import DOEError
-from app.models import Analysis, Design, Experiment, Factor, Project, ResponseValue
+from app.models import (
+    Analysis,
+    Design,
+    Experiment,
+    Factor,
+    Optimization,
+    Project,
+    ResponseValue,
+)
 
 _PREFIXES = {
     Project: "PRJ",
@@ -14,6 +22,7 @@ _PREFIXES = {
     Experiment: "EXP",
     ResponseValue: "RSP",
     Analysis: "ANL",
+    Optimization: "OPT",
 }
 
 
