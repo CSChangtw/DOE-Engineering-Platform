@@ -11,7 +11,7 @@ from app.doe_engine.factors import ContinuousFactor, check_names, is_number, par
 from app.doe_engine.options import check_known, check_size, get_int
 
 
-def _levels(factor: dict[str, Any]) -> list[Any]:
+def factor_levels(factor: dict[str, Any]) -> list[Any]:
     name = factor["name"]
     kind = factor.get("type", "continuous")
     if kind not in ("continuous", "categorical"):
@@ -45,7 +45,7 @@ class FullFactorialEngine(DesignEngine):
         check_known(request.options, set())
         check_names(request.factors, minimum=1)
         names = [factor["name"] for factor in request.factors]
-        levels = [_levels(factor) for factor in request.factors]
+        levels = [factor_levels(factor) for factor in request.factors]
         size = prod(len(values) for values in levels)
         check_size(request.options, size)
 

@@ -17,6 +17,9 @@ from app.doe_engine.errors import DOEError
 from app.doe_engine.factors import ContinuousFactor, check_names, is_number, parse_continuous
 from app.doe_engine.options import check_known, check_size, get_choice, get_int
 
+# Largest named distance is 4 (rotatable, 8 factors); anything far beyond is a mistake.
+MAX_ALPHA = 10
+
 # (factor count, p) -> base factors multiplied together to give each added factor.
 # Every 2^(k-p) fraction here has resolution V or higher, so no main effect or
 # two-factor interaction is aliased with another.
@@ -44,11 +47,11 @@ def _axial_distance(option: Any, k: int, factorial_runs: int) -> float:
         return sqrt(k)
     if option == "face":
         return 1.0
-    if is_number(option) and option > 0:
+    if is_number(option) and 0 < option <= MAX_ALPHA:
         return float(option)
     raise DOEError(
         "DOE_INVALID_INPUT",
-        "alpha 必須是 rotatable、spherical、face 或正數。",
+        "alpha 必須是 rotatable、spherical、face 或不超過 10 的正數。",
         alpha=option,
     )
 

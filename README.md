@@ -29,7 +29,11 @@ python -m venv .venv
 pip install -e ".[dev]"
 uvicorn app.main:app --reload
 ```
-API 文件： http://127.0.0.1:8000/docs
+API 文件： http://127.0.0.1:8000/docs （專案、因子與設計的用法見 `documentation/API.md`）
+
+> API 目前沒有登入與權限控管，請勿開放到公開網路。
+
+使用 PostgreSQL：`pip install -e ".[postgres]"`，並設定 `DATABASE_URL=postgresql+psycopg://使用者:密碼@主機/資料庫`。
 
 ## 執行測試
 ```bash

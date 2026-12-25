@@ -223,6 +223,8 @@ def test_oversized_design_is_rejected_before_building():
         ("ccd", factors(4), {"fraction": 1}),
         ("ccd", factors(2), {"alpha": "typo"}),
         ("ccd", factors(2), {"alpha": -1}),
+        ("ccd", factors(2), {"alpha": 10**400}),
+        ("ccd", factors(2), {"max_runs": 10_001}),
         ("ccd", factors(2), {"centre_points": 5}),
         ("ccd", factors(2), {"replicates": 0}),
         ("ccd", factors(2), {"replicates": True}),
