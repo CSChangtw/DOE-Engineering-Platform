@@ -5,9 +5,16 @@ import re
 from sqlalchemy.orm import Session
 
 from app.doe_engine.errors import DOEError
-from app.models import Design, Factor, Project
+from app.models import Analysis, Design, Experiment, Factor, Project, ResponseValue
 
-_PREFIXES = {Project: "PRJ", Factor: "FAC", Design: "DSN"}
+_PREFIXES = {
+    Project: "PRJ",
+    Factor: "FAC",
+    Design: "DSN",
+    Experiment: "EXP",
+    ResponseValue: "RSP",
+    Analysis: "ANL",
+}
 
 
 def public_id(model: type, key: int) -> str:

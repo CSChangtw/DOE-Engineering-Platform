@@ -1,11 +1,14 @@
 from fastapi import APIRouter
 
-from app.api import designs, projects
+from app.api import analysis, designs, experiments, projects, responses
 from app.doe_engine.registry import list_methods
 
 router = APIRouter()
 router.include_router(projects.router)
 router.include_router(designs.router)
+router.include_router(experiments.router)
+router.include_router(responses.router)
+router.include_router(analysis.router)
 
 
 @router.get("/health", tags=["system"])

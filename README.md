@@ -18,7 +18,7 @@
 5. 建立 Agent / Skill 契約。
 6. 建立基本測試與 Docker 部署骨架。
 
-> 目前可用的設計引擎：D01 全因子、D09 Box-Behnken、D10 中央合成，用法見 `documentation/DESIGN_ENGINES.md`。其餘七種方法、統計分析與 Agent 尚未實作。各方法須依方法規格逐一實作、驗證及建立測試案例後才能標示為可用。
+> 目前可用的設計引擎：D01 全因子、D09 Box-Behnken、D10 中央合成，用法見 `documentation/DESIGN_ENGINES.md`。試驗數據、ANOVA 與二次迴歸見 `documentation/ANALYSIS.md`。其餘七種方法、最佳化、Agent 與操作介面尚未實作。各方法須依方法規格逐一實作、驗證及建立測試案例後才能標示為可用。
 
 ## 本機啟動（Backend）
 ```bash
@@ -29,7 +29,7 @@ python -m venv .venv
 pip install -e ".[dev]"
 uvicorn app.main:app --reload
 ```
-API 文件： http://127.0.0.1:8000/docs （專案、因子與設計的用法見 `documentation/API.md`）
+API 文件： http://127.0.0.1:8000/docs （用法見 `documentation/API.md` 與 `documentation/ANALYSIS.md`）
 
 > API 目前沒有登入與權限控管，請勿開放到公開網路。
 
