@@ -18,7 +18,7 @@
 5. 建立 Agent / Skill 契約。
 6. 建立基本測試與 Docker 部署骨架。
 
-> 目前可用的設計引擎：D01 全因子、D09 Box-Behnken、D10 中央合成，用法見 `documentation/DESIGN_ENGINES.md`。試驗數據、ANOVA 與二次迴歸見 `documentation/ANALYSIS.md`。其餘七種方法、最佳化、Agent 與操作介面尚未實作。各方法須依方法規格逐一實作、驗證及建立測試案例後才能標示為可用。
+> 目前可用的設計引擎：D01 全因子、D09 Box-Behnken、D10 中央合成，用法見 `documentation/DESIGN_ENGINES.md`。試驗數據、ANOVA 與二次迴歸見 `documentation/ANALYSIS.md`。操作介面見 `documentation/USER-MANUAL.md`。其餘七種方法、最佳化與 Agent 尚未實作。各方法須依方法規格逐一實作、驗證及建立測試案例後才能標示為可用。
 
 ## 本機啟動（Backend）
 ```bash
@@ -34,6 +34,14 @@ API 文件： http://127.0.0.1:8000/docs （用法見 `documentation/API.md` 與
 > API 目前沒有登入與權限控管，請勿開放到公開網路。
 
 使用 PostgreSQL：`pip install -e ".[postgres]"`，並設定 `DATABASE_URL=postgresql+psycopg://使用者:密碼@主機/資料庫`。
+
+## 本機啟動（Frontend）
+```bash
+cd frontend
+npm ci
+npm run dev
+```
+開啟 http://localhost:5173 。`/api` 會轉送到後端，預設 `http://127.0.0.1:8000`，可用環境變數 `API_TARGET` 變更。
 
 ## 執行測試
 ```bash

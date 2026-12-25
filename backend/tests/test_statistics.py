@@ -68,6 +68,7 @@ def flatten(result):
     diagnostics = result["diagnostics"]
     number("cook", [o["cooks_distance"] for o in diagnostics["observations"]])
     number("rstudent", [o["externally_studentized"] for o in diagnostics["observations"]])
+    number("score", [o["normal_score"] for o in diagnostics["observations"]])
     values["shapiro_w"] = diagnostics["normality"]["statistic"]
     values["shapiro_p"] = diagnostics["normality"]["p"]
     values["bp"] = diagnostics["equal_variance"]["statistic"]

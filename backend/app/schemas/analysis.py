@@ -49,3 +49,20 @@ class AnalysisRead(AnalysisSummary):
     trace: dict[str, Any]
     data: list[dict[str, Any]]
     result: dict[str, Any]
+
+
+class SurfaceRequest(RequestModel):
+    x: str = Field(description="橫軸的連續因子")
+    y: str = Field(description="縱軸的連續因子")
+    fixed: dict[str, float | str] = Field(
+        default_factory=dict, description="其餘因子的實際值；省略時連續因子取中心值"
+    )
+
+
+class SurfaceRead(BaseModel):
+    x: list[float]
+    y: list[float]
+    fixed: dict[str, float | str]
+    predicted: list[list[float | None]] = Field(
+        description="predicted[j][i] 對應 y[j]、x[i]；試驗範圍外為 null"
+    )

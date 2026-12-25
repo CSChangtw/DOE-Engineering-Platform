@@ -7,7 +7,9 @@
 | POST／GET | `/projects` | 建立／列出專案 |
 | GET | `/projects/{project_id}` | 查詢專案 |
 | POST／GET | `/projects/{project_id}/factors` | 新增／列出因子 |
+| DELETE | `/projects/{project_id}/factors/{factor_id}` | 刪除因子，不影響既有設計 |
 | GET | `/doe/methods` | 十種方法及可用狀態 |
+| POST | `/designs/preview` | 產生但不保存；以回傳的 `random_seed` 保存可得到相同設計 |
 | POST | `/designs` | 產生並保存設計 |
 | GET | `/designs?project_id=…` | 列出專案的設計（不含矩陣） |
 | GET | `/designs/{design_id}` | 查詢設計與矩陣 |
@@ -51,4 +53,4 @@ curl -X POST $B/designs/DSN-0001/validate
 
 ## 尚未實作的 SRS 項目
 
-認證與 RBAC、`Idempotency-Key`、稽核紀錄、`/doe/recommend`，以及因子的修改與刪除。
+認證與 RBAC、`Idempotency-Key`、稽核紀錄、`/doe/recommend`，以及因子的修改。

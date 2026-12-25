@@ -37,6 +37,7 @@ report <- function(case, data, model, block = NULL) {
   emit(case, paste0("vif", seq_len(ncol(x))), diag(solve(cor(x))))
   emit(case, paste0("cook", seq_len(n)), cooks.distance(fit))
   emit(case, paste0("rstudent", seq_len(n)), rstudent(fit))
+  emit(case, paste0("score", seq_len(n)), qqnorm(resid(fit), plot.it = FALSE)$x)
   s <- shapiro.test(resid(fit))
   bp <- n * summary(lm(resid(fit)^2 ~ fitted(fit)))$r.squared
   emit(case, c("shapiro_w", "shapiro_p", "bp", "bp_p"),

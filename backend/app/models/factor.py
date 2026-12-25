@@ -18,7 +18,7 @@ class Factor(Base):
     limit_min: Mapped[float | None] = mapped_column(Float)
     limit_max: Mapped[float | None] = mapped_column(Float)
     level_rows: Mapped[list["FactorLevel"]] = relationship(
-        order_by="FactorLevel.position", lazy="selectin"
+        order_by="FactorLevel.position", lazy="selectin", cascade="all, delete-orphan"
     )
 
     @property

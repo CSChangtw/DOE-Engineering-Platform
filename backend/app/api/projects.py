@@ -99,3 +99,14 @@ def list_factors(project_id: str, session: SessionDep) -> list[FactorRead]:
     project = get_by_public_id(session, Project, project_id)
     query = select(Factor).where(Factor.project_id == project.id).order_by(Factor.id)
     return [_factor_read(factor) for factor in session.scalars(query)]
+
+
+@router.delete("/{project_id}/factors/{factor_id}", status_code=204, tags=["factors"])
+def delete_factor(project_id: str, factor_id: str, session: SessionDep) -> None:
+    """Existing designs are unaffected: each keeps its own copy of the factors."""
+    project = get_by_public_id(session, Project, project_id)
+    factor = get_by_public_id(session, Factor, factor_id)
+    if factor.project_id != project.id:
+        raise DOEError("DOE_NOT_FOUND", "專案中沒有此因子。", id=factor_id)
+    session.delete(factor)
+    session.commit()

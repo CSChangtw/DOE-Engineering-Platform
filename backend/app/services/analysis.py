@@ -13,7 +13,7 @@ from app.services.responses import ResponseContext
 from app.statistics.descriptive import describe
 from app.statistics.regression import FactorData, fit_model
 
-ANALYSIS_VERSION = "1.0.0"
+ANALYSIS_VERSION = "1.1.0"
 
 
 def batch_observations(rows: Iterable[ResponseContext]) -> list[dict[str, Any]]:

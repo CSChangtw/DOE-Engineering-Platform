@@ -1,29 +1,41 @@
-from typing import Any
+from typing import Annotated, Any, NamedTuple
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Query, Request, Response
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import select
 
 from app.api.deps import Limit, Offset, SessionDep
 from app.api.ids import get_by_public_id, public_id
 from app.db.base import as_utc
 from app.doe_engine.assembly import ENGINE_VERSION
-from app.doe_engine.base import DesignRequest
+from app.doe_engine.base import DesignRequest, DesignResult
 from app.doe_engine.errors import DOEError
 from app.doe_engine.registry import METHODS, generate_design, resolve_method
 from app.models import Design, DesignRun, Factor, Project
 from app.schemas.design import (
     DesignCheck,
     DesignCreate,
+    DesignPreview,
     DesignRead,
     DesignSummary,
     DesignValidation,
     RunRead,
 )
+from app.schemas.experiment import WorksheetData
 from app.schemas.factor import FactorCreate
+from app.services.worksheet import MAX_BYTES, build_worksheet, read_worksheet
 
 router = APIRouter(prefix="/designs", tags=["designs"])
 
 _RUN_FIELDS = tuple(RunRead.model_fields)
+_XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+
+class Generated(NamedTuple):
+    method_id: str
+    factors: list[dict[str, Any]]
+    options: dict[str, Any]
+    result: DesignResult
 
 
 def _summary_fields(design: Design) -> dict[str, Any]:
@@ -77,8 +89,7 @@ def _check_model_order(method_id: str, model_order: int | None) -> None:
         )
 
 
-@router.post("", status_code=201)
-def create_design(body: DesignCreate, session: SessionDep) -> DesignRead:
+def _generate(body: DesignCreate, session: SessionDep) -> tuple[Project, Generated]:
     project = get_by_public_id(session, Project, body.project_id)
     method_id = resolve_method(body.method)
     _check_model_order(method_id, body.model_order)
@@ -89,14 +100,34 @@ def create_design(body: DesignCreate, session: SessionDep) -> DesignRead:
     options = dict(body.design_options)
     seed = options.pop("random_seed", None)
     result = generate_design(method_id, DesignRequest(factors, options, seed))
+    return project, Generated(method_id, factors, options, result)
 
+
+@router.post("/preview")
+def preview_design(body: DesignCreate, session: SessionDep) -> DesignPreview:
+    """Generate without saving. Posting the same body plus `random_seed` saves this design."""
+    _, generated = _generate(body, session)
+    metadata = generated.result.metadata
+    return DesignPreview(
+        design_size=metadata["design_size"],
+        random_seed=metadata["random_seed"],
+        warnings=metadata["warnings"],
+        details=metadata,
+        design_matrix=[{"block": None, **run} for run in generated.result.runs],
+    )
+
+
+@router.post("", status_code=201)
+def create_design(body: DesignCreate, session: SessionDep) -> DesignRead:
+    project, generated = _generate(body, session)
+    result = generated.result
     design = Design(
         project_id=project.id,
-        method_id=method_id,
+        method_id=generated.method_id,
         engine_version=result.metadata["engine_version"],
         design_size=result.metadata["design_size"],
-        factors=factors,
-        options=options,
+        factors=generated.factors,
+        options=generated.options,
         details=result.metadata,
         runs=[DesignRun(**run) for run in result.runs],
     )
@@ -151,3 +182,40 @@ def validate_design(design_id: str, session: SessionDep) -> DesignValidation:
         diagnostics=design.details.get("diagnostics"),
         warnings=design.details["warnings"],
     )
+
+
+@router.get("/{design_id}/worksheet", response_class=Response)
+def download_worksheet(
+    design_id: str,
+    session: SessionDep,
+    batches: Annotated[int, Query(ge=1, le=20)] = 1,
+    specimens: Annotated[int, Query(ge=1, le=20)] = 3,
+) -> Response:
+    """Excel form listing every run, batch and specimen, ready for measured values."""
+    design = get_by_public_id(session, Design, design_id)
+    return Response(
+        build_worksheet(design, batches, specimens),
+        media_type=_XLSX,
+        headers={"Content-Disposition": f'attachment; filename="{design_id}.xlsx"'},
+    )
+
+
+@router.post(
+    "/{design_id}/worksheet/read",
+    openapi_extra={"requestBody": {"required": True, "content": {_XLSX: {}}}},
+)
+async def read_uploaded_worksheet(
+    design_id: str, request: Request, session: SessionDep
+) -> WorksheetData:
+    """Check a filled-in form and return its rows. Nothing is stored; import them next."""
+    content = bytearray()
+    async for chunk in request.stream():
+        content += chunk
+        if len(content) > MAX_BYTES:
+            raise DOEError("DOE_INVALID_INPUT", "檔案過大。", limit_bytes=MAX_BYTES)
+
+    def read() -> WorksheetData:
+        design = get_by_public_id(session, Design, design_id)
+        return WorksheetData(**read_worksheet(design, bytes(content)))
+
+    return await run_in_threadpool(read)

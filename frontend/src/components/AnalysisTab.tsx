@@ -1,0 +1,155 @@
+import { useState } from 'react'
+import { getAll, post, type Analysis, type AnalysisSummary, type Design } from '../api'
+import { age, date } from '../format'
+import { go, useAction, useLoad } from '../hooks'
+import { latestOnly, type Dataset } from '../measurements'
+import { Card, ErrorBox, Field, Loading } from './ui'
+
+export function AnalysisTab({ design, datasets }: { design: Design; datasets: Dataset[] }) {
+  const id = design.design_id
+  const past = useLoad(id, () => getAll<AnalysisSummary>(`analysis?design_id=${id}`))
+  const [key, setKey] = useState(datasets[0]?.key)
+  // Two-level factors cannot support squared terms, so start such designs with a linear model.
+  const curved = design.design_matrix.some((run) => Object.values(run.coded).some((x) => Math.abs(x) !== 1))
+  const [type, setType] = useState(curved ? 'quadratic' : 'linear')
+  const [interactions, setInteractions] = useState(true)
+  const [exclude, setExclude] = useState<{ response_id: string; reason: string }[]>([])
+  const action = useAction()
+  const dataset = datasets.find((item) => item.key === key)
+
+  async function analyse() {
+    const analysis = await post<Analysis>('analysis', {
+      design_id: id,
+      response: dataset!.response,
+      age_days: dataset!.age_days,
+      model: { type, include_interactions: interactions },
+      exclude,
+    })
+    go(`analysis/${analysis.analysis_id}`)
+  }
+
+  const choices = dataset ? dataset.rows.filter(latestOnly(dataset)) : []
+  return (
+    <>
+      <Card title="執行分析" note="以拌次平均值為分析單位，同拌次的試體不算獨立重複。">
+        {!dataset ? (
+          <p>
+            還沒有試驗數據。<a href={`#/designs/${id}/data`}>前往輸入數據</a>
+          </p>
+        ) : (
+          <form
+            onSubmit={(event) => {
+              event.preventDefault()
+              void action.run(analyse)
+            }}
+          >
+            <div className="form">
+              <Field label="量測項目">
+                <select
+                  value={key}
+                  onChange={(event) => {
+                    setKey(event.target.value)
+                    setExclude([])
+                  }}
+                >
+                  {datasets.map((item) => (
+                    <option key={item.key} value={item.key}>
+                      {item.response}（{age(item.age_days)}）
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="模型">
+                <select value={type} onChange={(event) => setType(event.target.value)}>
+                  <option value="quadratic">二次（可描述曲率）</option>
+                  <option value="linear">一次</option>
+                </select>
+              </Field>
+            </div>
+            <label className="check" style={{ marginTop: 12 }}>
+              <input
+                type="checkbox"
+                checked={interactions}
+                onChange={(event) => setInteractions(event.target.checked)}
+              />
+              包含二因子交互作用
+            </label>
+            <details>
+              <summary>排除數據</summary>
+              <p className="note">只排除有具體原因的數據，例如試體破損。原因會隨分析保存。</p>
+              {exclude.map((item, index) => {
+                const change = (value: Partial<typeof item>) =>
+                  setExclude(exclude.map((old, i) => (i === index ? { ...old, ...value } : old)))
+                return (
+                  <div className="form" key={index}>
+                    <Field label="數據">
+                      <select
+                        value={item.response_id}
+                        onChange={(event) => change({ response_id: event.target.value })}
+                      >
+                        {choices.map((row) => (
+                          <option key={row.response_id} value={row.response_id}>
+                            試驗 {row.run_order}／{row.batch}／{row.specimen}：{row.value}
+                          </option>
+                        ))}
+                      </select>
+                    </Field>
+                    <Field label="原因">
+                      <input
+                        required
+                        value={item.reason}
+                        onChange={(event) => change({ reason: event.target.value })}
+                      />
+                    </Field>
+                    <div className="actions">
+                      <button
+                        type="button"
+                        onClick={() => setExclude(exclude.filter((_, i) => i !== index))}
+                      >
+                        移除
+                      </button>
+                    </div>
+                  </div>
+                )
+              })}
+              <button
+                type="button"
+                className="small"
+                onClick={() => setExclude([...exclude, { response_id: choices[0].response_id, reason: '' }])}
+              >
+                新增一筆
+              </button>
+            </details>
+            <div className="actions">
+              <button className="primary" disabled={action.busy}>
+                執行分析
+              </button>
+            </div>
+            <ErrorBox error={action.error} />
+          </form>
+        )}
+      </Card>
+      <Card title="分析紀錄">
+        {!past.data ? (
+          <Loading error={past.error} />
+        ) : past.data.length === 0 ? (
+          <p className="note">還沒有分析。</p>
+        ) : (
+          <ul className="list">
+            {[...past.data].reverse().map((item) => (
+              <li key={item.analysis_id}>
+                <div>
+                  <a href={`#/analysis/${item.analysis_id}`}>
+                    {item.response}（{age(item.age_days)}）
+                  </a>
+                  <small>{date(item.created_at)}</small>
+                </div>
+                <small>{item.analysis_id}</small>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+    </>
+  )
+}

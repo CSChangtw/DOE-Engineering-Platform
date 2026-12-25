@@ -50,6 +50,14 @@ class DesignRead(DesignSummary):
     design_matrix: list[RunRead]
 
 
+class DesignPreview(BaseModel):
+    design_size: int
+    random_seed: int | None
+    warnings: list[str]
+    details: dict[str, Any]
+    design_matrix: list[RunRead]
+
+
 class DesignCheck(BaseModel):
     name: str
     passed: bool
