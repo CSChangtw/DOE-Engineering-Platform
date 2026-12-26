@@ -101,6 +101,14 @@ def _save(session: SessionDep, row: Confirmation, message: str) -> ConfirmationR
 @router.post("", status_code=201)
 def create_confirmation(body: ConfirmationCreate, session: SessionDep) -> ConfirmationRead:
     """Plan a confirmation test. Predictions are stored now, before results are known."""
+    row = build_confirmation(body, session)
+    session.add(row)
+    session.commit()
+    return confirmation_read(session, row)
+
+
+def build_confirmation(body: ConfirmationCreate, session: SessionDep) -> Confirmation:
+    """Predict without storing."""
     optimization = get_by_public_id(session, Optimization, body.optimization_id)
     optimizer, _ = load_optimizer(session, optimization)
     batches = body.batches or optimization.request["confirmation_batches"]
@@ -108,16 +116,13 @@ def create_confirmation(body: ConfirmationCreate, session: SessionDep) -> Confir
     point, combination = optimizer.locate(settings)
     # Keep the settings as given; coding and decoding them could change the last digits.
     planned = optimizer.describe(point, combination, batches) | {"settings": settings}
-    row = Confirmation(
+    return Confirmation(
         optimization_id=optimization.id,
         design_id=optimization.design_id,
         notes=body.notes,
         batches=batches,
         planned=planned,
     )
-    session.add(row)
-    session.commit()
-    return confirmation_read(session, row)
 
 
 @router.get("")
@@ -144,8 +149,17 @@ def add_mixes(
 ) -> ConfirmationRead:
     """Record the actual proportions of confirmation batches: all rows or none."""
     row = get_by_public_id(session, Confirmation, confirmation_id)
+    session.add_all(build_mixes(row, body, session))
+    return _save(session, row, "數據同時被其他匯入寫入，請重試。")
+
+
+def build_mixes(
+    row: Confirmation, body: ConfirmationMixImport, session: SessionDep
+) -> list[ConfirmationMix]:
+    """Check proportions without storing them."""
     optimizer, _ = load_optimizer(session, session.get(Optimization, row.optimization_id))
     existing = latest(row.mixes, "batch")
+    rows = []
     if len({item.batch for item in body.rows}) < len(body.rows):
         raise DOEError("DOE_INVALID_INPUT", "同一拌次重複出現。")
     for item in body.rows:
@@ -155,7 +169,7 @@ def add_mixes(
             raise DOEError(
                 "DOE_CONFLICT", "此拌次已登錄實際配比，更正時請填寫原因。", batch=item.batch
             )
-        session.add(
+        rows.append(
             ConfirmationMix(
                 confirmation_id=row.id,
                 batch=item.batch,
@@ -164,7 +178,7 @@ def add_mixes(
                 correction_reason=body.reason if previous else None,
             )
         )
-    return _save(session, row, "數據同時被其他匯入寫入，請重試。")
+    return rows
 
 
 @router.post("/{confirmation_id}/values", status_code=201)
@@ -173,12 +187,21 @@ def add_values(
 ) -> ConfirmationRead:
     """Store measured values of one response: all rows or none."""
     row = get_by_public_id(session, Confirmation, confirmation_id)
+    session.add_all(build_values(row, body, session))
+    return _save(session, row, "數據同時被其他匯入寫入，請重試。")
+
+
+def build_values(
+    row: Confirmation, body: ConfirmationValueImport, session: SessionDep
+) -> list[ConfirmationValue]:
+    """Check measured values without storing them."""
     _, analyses = load_optimizer(session, session.get(Optimization, row.optimization_id))
     if body.analysis_id not in analyses:
         raise DOEError(
             "DOE_INVALID_INPUT", "此確認試驗不包含這項分析。", analysis_id=body.analysis_id
         )
     analysis_id = analyses[body.analysis_id].id
+    rows = []
     seen = {(v.batch, v.specimen) for v in row.values if v.analysis_id == analysis_id}
     for item in body.rows:
         if (item.batch, item.specimen) in seen:
@@ -187,12 +210,12 @@ def add_values(
                 batch=item.batch, specimen=item.specimen,
             )
         seen.add((item.batch, item.specimen))
-        session.add(
+        rows.append(
             ConfirmationValue(
                 confirmation_id=row.id, analysis_id=analysis_id, **item.model_dump()
             )
         )
-    return _save(session, row, "數據同時被其他匯入寫入，請重試。")
+    return rows
 
 
 @router.post("/values/{value_id}/corrections", status_code=201)

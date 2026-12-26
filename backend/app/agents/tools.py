@@ -14,16 +14,32 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.agents import skills
+from app.agents.quoted import not_quoted
 from app.api import analysis, confirmations, designs, optimization, projects, reports, signal
 from app.api.ids import get_by_public_id, public_id
 from app.api.outdated import outdated_notes
 from app.doe_engine.constraints import parse_constraint
 from app.doe_engine.errors import DOEError
 from app.doe_engine.registry import resolve_method
-from app.models import Analysis, Design, Factor, Optimization, Project, SignalAnalysis
+from app.models import (
+    Analysis,
+    Confirmation,
+    Design,
+    Factor,
+    Optimization,
+    Project,
+    SignalAnalysis,
+)
 from app.reporting.content import METHODS
 from app.schemas.analysis import AnalysisCreate, ModelSpec
 from app.schemas.base import RequestModel
+from app.schemas.confirmation import (
+    ConfirmationCreate,
+    ConfirmationMixImport,
+    ConfirmationMixRow,
+    ConfirmationValueImport,
+    ConfirmationValueRow,
+)
 from app.schemas.constraint import ConstraintCreate
 from app.schemas.design import DesignCreate
 from app.schemas.factor import FactorCreate
@@ -199,6 +215,24 @@ def signal_view(row: SignalAnalysis) -> dict[str, Any]:
     }
 
 
+def confirmation_view(session: Session, row: Confirmation) -> dict[str, Any]:
+    """Batch averages and conclusions; single specimens only by label."""
+    read = confirmations.confirmation_read(session, row)
+    return {
+        **read.model_dump(
+            include={
+                "confirmation_id", "optimization_id", "settings", "planned_batches", "status",
+                "checks", "warnings",
+            }
+        ),
+        "recorded_specimens": [
+            f"{value.analysis_id}/{value.batch}/{value.specimen}"
+            for value in read.values if not value.superseded
+        ],
+        "batches_with_actual_mix": [mix.batch for mix in read.mixes if not mix.superseded],
+    }
+
+
 def optimization_view(session: Session, row: Optimization) -> dict[str, Any]:
     read = optimization.optimization_read(row)
     return {
@@ -234,6 +268,10 @@ class SignalInput(RequestModel):
 
 class OptimizationInput(RequestModel):
     optimization_id: str = Field(examples=["OPT-0001"])
+
+
+class ConfirmationInput(RequestModel):
+    confirmation_id: str = Field(examples=["CNF-0001"])
 
 
 class PredictInput(OptimizationInput, EvaluateRequest):
@@ -286,6 +324,11 @@ def _get_signal(session: Session, project: Project, body: SignalInput) -> Readin
 def _get_optimization(session: Session, project: Project, body: OptimizationInput) -> Reading:
     row = _in_project(session, project, Optimization, body.optimization_id)
     return Reading(f"讀取最佳化 {body.optimization_id}", optimization_view(session, row))
+
+
+def _get_confirmation(session: Session, project: Project, body: ConfirmationInput) -> Reading:
+    row = _in_project(session, project, Confirmation, body.confirmation_id)
+    return Reading(f"讀取確認試驗 {body.confirmation_id}", confirmation_view(session, row))
 
 
 def _predict(session: Session, project: Project, body: PredictInput) -> Reading:
@@ -349,6 +392,20 @@ class ProposeOptimization(RequestModel):
     criteria: list[Criterion] = Field(min_length=1, max_length=10)
     factor_limits: dict[str, FactorLimit] = Field(default_factory=dict)
     confirmation_batches: int = Field(default=3, ge=1, le=20)
+
+
+class ProposeValues(ConfirmationInput):
+    analysis_id: str = Field(description="此數據要驗證的分析", examples=["ANL-0001"])
+    rows: list[ConfirmationValueRow] = Field(
+        min_length=1, max_length=200, description="使用者訊息中的實測值，原樣填入"
+    )
+
+
+class ProposeMixes(ConfirmationInput):
+    rows: list[ConfirmationMixRow] = Field(
+        min_length=1, max_length=20,
+        description="每個拌次給全部連續因子；使用者沒有提到的因子填預定值",
+    )
 
 
 class ProposeReport(RequestModel):
@@ -505,6 +562,100 @@ def _create_optimization(session: Session, project: Project, body: dict[str, Any
     return key, optimization_view(session, get_by_public_id(session, Optimization, key))
 
 
+def _propose_confirmation(session: Session, project: Project, body: ConfirmationCreate) -> Proposal:
+    _in_project(session, project, Optimization, body.optimization_id)
+    row = confirmations.build_confirmation(body, session)
+    settings = "、".join(f"{name} {compact(value)}" for name, value in row.planned["settings"].items())
+    # Store what was predicted from, not "the defaults".
+    request = body.model_copy(update={"settings": row.planned["settings"], "batches": row.batches})
+    return Proposal(
+        f"為 {body.optimization_id} 建立確認試驗：{row.batches} 個獨立拌次，配比 {settings}",
+        request.model_dump(),
+        topic=body.optimization_id,
+    )
+
+
+def _create_confirmation(session: Session, project: Project, body: dict[str, Any]):
+    key = confirmations.create_confirmation(ConfirmationCreate(**body), session).confirmation_id
+    return key, confirmation_view(session, get_by_public_id(session, Confirmation, key))
+
+
+def _check_quoted(session: Session, values: list[float]) -> None:
+    missing = not_quoted(values, session.info["user_text"])
+    if missing:
+        raise DOEError(
+            "DOE_INVALID_INPUT",
+            "有數值不在使用者的訊息中，或使用次數比訊息中多。只能原樣填入使用者提供的實測值，"
+            "不可換算、推估或補值；請向使用者確認並請其列出每個數值。",
+            values=missing,
+        )
+
+
+def _propose_values(session: Session, project: Project, body: ProposeValues) -> Proposal:
+    row = _in_project(session, project, Confirmation, body.confirmation_id)
+    request = ConfirmationValueImport(analysis_id=body.analysis_id, rows=body.rows)
+    confirmations.build_values(row, request, session)
+    _check_quoted(session, [item.value for item in body.rows])
+    batches: dict[str, list[str]] = {}
+    for item in body.rows:
+        batches.setdefault(item.batch, []).append(f"{item.specimen} = {item.value:.15g}")
+    measured = get_by_public_id(session, Analysis, body.analysis_id)
+    check = next(
+        c for c in confirmations.confirmation_read(session, row).checks
+        if c.analysis_id == body.analysis_id
+    )
+    return Proposal(
+        f"登錄 {body.confirmation_id} 的實測值：{measured.response}（{measured.age_days:g} 天），"
+        f"單位 {check.unit or '未記錄'}，{len(batches)} 個拌次共 {len(body.rows)} 筆",
+        body.model_dump(),
+        notes=[
+            "以下是您在訊息中提供的數值，請逐一核對拌次、試體與單位。保存後只能更正，不能刪除。",
+            *(f"拌次 {batch}：{'、'.join(items)}" for batch, items in batches.items()),
+        ],
+        topic=f"{body.confirmation_id}/{body.analysis_id}",
+    )
+
+
+def _add_values(session: Session, project: Project, body: dict[str, Any]):
+    key = body["confirmation_id"]
+    request = ConfirmationValueImport(analysis_id=body["analysis_id"], rows=body["rows"])
+    confirmations.add_values(key, request, session)
+    return key, confirmation_view(session, get_by_public_id(session, Confirmation, key))
+
+
+def _propose_mixes(session: Session, project: Project, body: ProposeMixes) -> Proposal:
+    row = _in_project(session, project, Confirmation, body.confirmation_id)
+    planned = row.planned["settings"]
+    given, notes = [], []
+    for item in body.rows:
+        filled = []
+        for name, value in item.actual.items():
+            plan = planned.get(name)
+            # The assistant saw the plan rounded to six digits.
+            if isinstance(plan, int | float) and compact(float(plan)) == compact(value):
+                item.actual[name] = plan
+                filled.append(name)
+            else:
+                given.append(value)
+        text = "、".join(f"{name} {compact(value)}" for name, value in item.actual.items())
+        same = f"（{'、'.join(filled)}與預定值相同）" if filled else ""
+        notes.append(f"拌次 {item.batch}：{text}{same}")
+    confirmations.build_mixes(row, ConfirmationMixImport(rows=body.rows), session)
+    _check_quoted(session, given)
+    return Proposal(
+        f"登錄 {body.confirmation_id} 的實際配比：{len(body.rows)} 個拌次",
+        body.model_dump(),
+        notes=["請逐一核對；沒有提到的因子以預定值填入。保存後只能更正，不能刪除。", *notes],
+        topic=body.confirmation_id,
+    )
+
+
+def _add_mixes(session: Session, project: Project, body: dict[str, Any]):
+    key = body["confirmation_id"]
+    confirmations.add_mixes(key, ConfirmationMixImport(rows=body["rows"]), session)
+    return key, confirmation_view(session, get_by_public_id(session, Confirmation, key))
+
+
 def _propose_report(session: Session, project: Project, body: ProposeReport) -> Proposal:
     _in_project(session, project, Design, body.design_id)
     title = f"，標題「{body.title}」" if body.title else ""
@@ -535,6 +686,8 @@ TOOLS = {
              AnalysisInput, _get_analysis),
         Tool("get_signal_analysis", "讀取保存的 S/N 比分析（田口法）。", SignalInput, _get_signal),
         Tool("get_optimization", "讀取保存的最佳化結果。", OptimizationInput, _get_optimization),
+        Tool("get_confirmation", "讀取確認試驗的預定配比、進度與判定。",
+             ConfirmationInput, _get_confirmation),
         Tool("predict_settings", "用某次最佳化的模型預測其他因子組合。須給每個因子的實際值。",
              PredictInput, _predict),
         Tool("recommend_methods", "依固定規則排序十種 DOE 方法，列出理由、限制與排除原因。",
@@ -555,6 +708,21 @@ TOOLS = {
              ProposeSignal, _propose_signal, _create_signal),
         Tool("propose_optimization", "提出要執行的最佳化。" + PENDING,
              ProposeOptimization, _propose_optimization, _create_optimization),
+        Tool(
+            "propose_confirmation",
+            "提出要建立的確認試驗。省略 settings 與 batches 時採用最佳化的建議解與設定。" + PENDING,
+            ConfirmationCreate, _propose_confirmation, _create_confirmation,
+        ),
+        Tool(
+            "propose_confirmation_values",
+            "提出要登錄的確認試驗實測值。每個數值都必須出現在使用者的訊息中，平台會核對。" + PENDING,
+            ProposeValues, _propose_values, _add_values,
+        ),
+        Tool(
+            "propose_confirmation_mixes",
+            "提出要登錄的確認試驗實際配比，與預定不同的數值必須出現在使用者的訊息中。" + PENDING,
+            ProposeMixes, _propose_mixes, _add_mixes,
+        ),
         Tool("propose_report", "提出要產生的 Word 與 PDF 報告，內容為該設計最新的紀錄。" + PENDING,
              ProposeReport, _propose_report, _create_report),
     )

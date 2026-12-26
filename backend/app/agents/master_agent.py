@@ -288,6 +288,11 @@ def _run(engine: Engine, task_id: int, user_id: int) -> None:
             session.info["actor"] = Actor(user_id, 0, user.role == "admin", need="viewer")
             project = get_by_public_id(session, Project, public_id(Project, task.project_id))
             session.info["skills"] = _locked_skills(session, task)
+            session.info["user_text"] = "\n".join(
+                block["text"]
+                for message in task.messages if message.source == "user"
+                for block in message.content
+            )
             first = max((message.id for message in task.messages), default=0)
             for _ in range(MAX_STEPS):
                 if not _step(session, task, project, first):

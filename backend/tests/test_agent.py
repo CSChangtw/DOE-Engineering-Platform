@@ -205,10 +205,13 @@ def test_only_this_project(client, records, ai):  # noqa: F811
     assert {a["status"] for a in actions(ask(client, project=other))} == {"error"}
 
 
-def test_no_tool_can_write_measurements():
+def test_what_can_be_written():
     writing = {name for name, tool in TOOLS.items() if tool.carry_out}
     assert writing == {"propose_factors", "propose_constraint", "propose_design", "propose_analysis",
-                       "propose_signal_analysis", "propose_optimization", "propose_report"}
+                       "propose_signal_analysis", "propose_optimization", "propose_report",
+                       # Only what the person typed: see test_agent_confirmation.
+                       "propose_confirmation", "propose_confirmation_values",
+                       "propose_confirmation_mixes"}
     assert "exclude" not in TOOLS["propose_analysis"].model.model_fields
 
 
