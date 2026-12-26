@@ -88,6 +88,7 @@ def records(client, project):
         ("POST", "/signal-to-noise"): signal,
         ("POST", "/projects/{project_id}/factors"): {"name": "z", "low": 0, "high": 1},
         ("DELETE", "/projects/{project_id}/factors/{factor_id}"): None,
+        ("POST", "/doe/recommend"): {"project_id": "PRJ-0001", "purpose": "prediction"},
         ("POST", "/designs/preview"): design,
         ("POST", "/designs"): design,
         ("POST", "/experiments"): {"design_id": "DSN-0001", "run_order": 1},
@@ -144,7 +145,7 @@ PROJECT_ROUTES = [
     and not path.startswith(("/auth", "/users", "/audit", "/system"))
     and path != "/projects"
 ]
-READS = {"/designs/preview", "/designs/{design_id}/validate", "/analysis/{analysis_id}/surface",
+READS = {"/doe/recommend", "/designs/preview", "/designs/{design_id}/validate", "/analysis/{analysis_id}/surface",
          "/designs/{design_id}/worksheet/read", "/optimization/{optimization_id}/evaluate"}
 
 

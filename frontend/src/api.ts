@@ -83,6 +83,23 @@ export interface ModelChoice {
   include_interactions: boolean
 }
 
+export interface Recommendation {
+  method_id: string
+  method: string
+  score: number
+  design_size: number
+  design_options: Record<string, unknown>
+  reason: string[]
+  limitations: string[]
+  criteria: { name: string; weight: number; score: number; basis: string }[]
+}
+
+export interface RecommendationResult {
+  recommendations: Recommendation[]
+  excluded: { method_id: string; reason: string }[]
+  advice: string[]
+}
+
 export interface PathPoint {
   settings: Record<string, number>
   predicted: number

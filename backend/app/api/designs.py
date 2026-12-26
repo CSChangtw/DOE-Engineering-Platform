@@ -24,9 +24,12 @@ from app.schemas.design import (
 )
 from app.schemas.experiment import WorksheetData
 from app.schemas.factor import FactorCreate
+from app.schemas.recommendation import RecommendationRequest, RecommendationResult
+from app.services.recommendation import Recommender
 from app.services.worksheet import MAX_BYTES, build_worksheet, read_worksheet
 
 router = APIRouter(prefix="/designs", tags=["designs"])
+doe_router = APIRouter(prefix="/doe", tags=["designs"])
 
 _RUN_FIELDS = tuple(RunRead.model_fields)
 _XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -104,6 +107,26 @@ def _generate(body: DesignCreate, session: SessionDep) -> tuple[Project, Generat
     seed = options.pop("random_seed", None)
     result = generate_design(method_id, DesignRequest(factors, options, seed))
     return project, Generated(method_id, factors, options, result)
+
+
+@doe_router.post("/recommend")
+@read_only
+def recommend_methods(body: RecommendationRequest, session: SessionDep) -> RecommendationResult:
+    """Rank the methods by fixed rules. Stores nothing; the user chooses and creates the design."""
+    project = get_by_public_id(session, Project, body.project_id)
+    if body.factors is None:
+        factors = _project_factors(session, project)
+    else:
+        factors = [factor.model_dump(exclude_none=True) for factor in body.factors]
+    rules = Recommender(
+        factors,
+        body.purpose,
+        max_runs=body.max_runs,
+        region_known=body.region_known,
+        avoid_extremes=body.avoid_extremes,
+        mixture_total=body.mixture_total,
+    )
+    return RecommendationResult(**rules.run())
 
 
 @router.post("/preview")
