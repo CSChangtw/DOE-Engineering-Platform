@@ -66,6 +66,9 @@ export function AssistantPage({ id }: { id: string }) {
           )}
         </Card>
       )}
+      <p className="note">
+        AI 助理依 <a href="#/skills">Skill</a> 中的作業規範進行。
+      </p>
       <Card title="對話紀錄">
         {tasks.length === 0 ? (
           <p className="note">還沒有對話。</p>

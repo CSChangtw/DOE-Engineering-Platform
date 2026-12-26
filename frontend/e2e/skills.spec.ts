@@ -1,0 +1,41 @@
+import { expect, test } from './app'
+
+test('an administrator edits, publishes and turns off a skill', async ({ app, page }) => {
+  await app.open('skills')
+  await expect(page.getByRole('row')).toHaveCount(18)
+  await page.getByRole('link', { name: 'ccd', exact: true }).click()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('ccd')
+  await expect(page.getByText('計算模組 app.doe_engine.central_composite')).toBeVisible()
+
+  await app.button('以此建立新版本').click()
+  const text = await app.field('內容').inputValue()
+  await app.field('內容').fill(text.replace('共 19 次試驗', '共 20 次試驗'))
+  await app.field('修改原因').fill('公司做法')
+  await app.button('儲存草稿').click()
+  await expect(page.getByText('寫 20 次試驗，實際為 19 次')).toBeVisible()
+  await expect(app.button('發布')).toBeDisabled()
+  await expect(page.locator('.diff')).toContainText('+共 20 次試驗')
+
+  await app.button('修改草稿').click()
+  await app.field('內容').fill(`${text}\n- 公司規定先試拌。`)
+  await app.button('儲存草稿').click()
+  await expect(page.locator('.diff')).toContainText('公司規定先試拌')
+  await page.setViewportSize({ width: 390, height: 800 })
+  await app.expectNoSidewaysScroll()
+  await app.button('發布').click()
+  await expect(page.getByRole('status')).toContainText('新的對話會使用版本 1.0.1')
+  await expect(page.getByText('使用版本 1.0.1（自訂）')).toBeVisible()
+
+  await app.button('停用此 Skill').click()
+  await expect(app.button('啟用此 Skill')).toBeVisible()
+  await app.button('啟用此 Skill').click()
+  await app.button('1.0.0').click()
+  await app.button('改用此版本').click()
+  await expect(page.getByText('使用版本 1.0.0（平台）')).toBeVisible()
+  await app.button('1.0.1').click()
+  await app.button('封存').click()
+  await expect(page.getByRole('row').filter({ hasText: '公司做法' })).toContainText('已封存')
+
+  await app.open('audit')
+  await expect(page.getByRole('row').filter({ hasText: 'ccd 1.0.1（自訂）' }).first()).toContainText('封存')
+})

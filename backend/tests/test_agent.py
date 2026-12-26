@@ -135,8 +135,8 @@ def test_what_is_sent(client, project, ai):
 def test_reasoning_is_dropped_after_an_update(client, project, ai, monkeypatch):
     ai.replies = [[use("get_project")], "好。", "再見。"]
     task = ask(client)
-    system, tools, _ = instructions.instructions()
-    monkeypatch.setattr(master_agent, "instructions", lambda: (system + "新", tools, "new"))
+    system, tools, _ = instructions.instructions(())
+    monkeypatch.setattr(master_agent, "instructions", lambda _: (system + "新", tools, "new"))
     say(client, task, "謝謝")
     kinds = [b["type"] for m in ai.requests[-1]["messages"] for b in m["content"]]
     assert kinds == ["text", "tool_use", "tool_result", "text", "text"]

@@ -4,6 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
+from app.agents import skills
 from app.db.base import Base
 from app.db.session import get_session, init_db, make_engine
 from app.main import app
@@ -19,6 +20,7 @@ def engine(tmp_path):
     engine = make_engine(os.getenv("TEST_DATABASE_URL") or f"sqlite:///{tmp_path / 'test.db'}")
     Base.metadata.drop_all(engine)
     init_db(engine)
+    skills.register(engine)
     yield engine
     engine.dispose()
 

@@ -1,0 +1,53 @@
+{
+  "bbd": {
+    "1.0.0": "e331700c8c10dc2b"
+  },
+  "ccd": {
+    "1.0.0": "7dfb5ece465a2684"
+  },
+  "concrete-materials": {
+    "1.0.0": "ad561249c2524fc3"
+  },
+  "doe-method-selection": {
+    "1.1.0": "e0cf967eabf8ec5f"
+  },
+  "fractional-factorial": {
+    "1.0.0": "2acc2a09c695f9f7"
+  },
+  "full-factorial": {
+    "1.0.0": "e80699c91ba90d78"
+  },
+  "mixture-design": {
+    "1.0.0": "e7e2d76fb440afed"
+  },
+  "model-validation": {
+    "1.0.0": "2120a1f70d322d50"
+  },
+  "optimization": {
+    "1.0.0": "2bc5f33aa5c5b11e"
+  },
+  "orthogonal-regression": {
+    "1.0.0": "76148f42a91dc4ba"
+  },
+  "polynomial-regression": {
+    "1.0.0": "dac2cab92ad25f63"
+  },
+  "research-planning": {
+    "1.1.0": "0ff6440229c60d3c"
+  },
+  "rsm": {
+    "1.0.0": "1c93db63d08e3985"
+  },
+  "statistical-analysis": {
+    "1.1.0": "f144fc92f3102278"
+  },
+  "taguchi": {
+    "1.0.0": "24155f59dd55857a"
+  },
+  "technical-report": {
+    "1.0.0": "981b153f87dd4954"
+  },
+  "uniform-design": {
+    "1.0.0": "92237b5fde98f344"
+  }
+}

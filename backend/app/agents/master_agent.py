@@ -15,6 +15,7 @@ import anthropic
 from sqlalchemy import Engine, func, select, update
 from sqlalchemy.orm import Session
 
+from app.agents import skills
 from app.agents.instructions import instructions
 from app.agents.tools import TOOLS, Proposal, compact, run_tool
 from app.api.access import Actor
@@ -141,8 +142,8 @@ def history(task: AgentTask, version: str) -> list[dict[str, Any]]:
     return messages
 
 
-def _ask(task: AgentTask) -> Any:
-    system, tools, version = instructions()
+def _ask(task: AgentTask, told: tuple[str, list[dict[str, Any]], str]) -> Any:
+    system, tools, version = told
     try:
         answer = client().beta.messages.create(
             model=model(),
@@ -215,8 +216,9 @@ def _call(
 def _step(session: Session, task: AgentTask, project: Project, first: int) -> bool:
     """Ask once and store the answer together with its tool results. True if it is not done."""
     check_available(session)
+    told = instructions(skills.listing(session, session.info["skills"]))
     session.commit()  # do not hold a transaction while waiting for the service
-    answer = _ask(task)
+    answer = _ask(task, told)
     if answer.stop_reason not in ("end_turn", "tool_use", "stop_sequence"):
         # An unfinished answer may contain cut-off calls, so none of it is used.
         reasons = {
@@ -232,7 +234,7 @@ def _step(session: Session, task: AgentTask, project: Project, first: int) -> bo
 
     message = AgentMessage(
         task_id=task.id, source="assistant", content=content, model=model(),
-        instructions_version=instructions()[2], tokens=_tokens(answer.usage),
+        instructions_version=told[2], tokens=_tokens(answer.usage),
     )
     session.add(message)
     session.flush()
@@ -264,6 +266,16 @@ def pending(session: Session, task: AgentTask) -> list[AgentAction]:
     return list(session.scalars(query.order_by(AgentAction.id)))
 
 
+def _locked_skills(session: Session, task: AgentTask) -> dict[str, int]:
+    """The skill versions this conversation started with, whatever is published meanwhile."""
+    if task.skills is None:  # it began before versions were kept
+        chosen = skills.in_use(session)
+        session.execute(update(AgentTask).where(AgentTask.id == task.id).values(skills=chosen))
+        session.commit()
+        session.refresh(task)
+    return task.skills
+
+
 def _run(engine: Engine, task_id: int, user_id: int) -> None:
     with Session(engine) as session:
         task = session.get(AgentTask, task_id)
@@ -275,6 +287,7 @@ def _run(engine: Engine, task_id: int, user_id: int) -> None:
             # Whatever the assistant is talked into, its tools can only read.
             session.info["actor"] = Actor(user_id, 0, user.role == "admin", need="viewer")
             project = get_by_public_id(session, Project, public_id(Project, task.project_id))
+            session.info["skills"] = _locked_skills(session, task)
             first = max((message.id for message in task.messages), default=0)
             for _ in range(MAX_STEPS):
                 if not _step(session, task, project, first):

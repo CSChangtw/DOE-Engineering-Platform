@@ -14,6 +14,10 @@ const OPERATIONS: Record<string, string> = {
   logout: '登出',
   login_failed: '登入失敗',
   agent_confirm: '確認 AI 提案',
+  skill_publish: '發布',
+  skill_archive: '封存',
+  skill_enable: '啟用',
+  skill_disable: '停用',
 }
 
 const OBJECTS: Record<string, string> = {
@@ -32,6 +36,7 @@ const OBJECTS: Record<string, string> = {
   confirmation_values: '確認試驗數據',
   reports: '報告',
   agent_tasks: 'AI 對話',
+  skill_versions: 'Skill 版本',
   project_members: '專案成員',
   users: '帳號',
 }

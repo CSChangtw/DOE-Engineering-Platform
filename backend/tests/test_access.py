@@ -127,7 +127,7 @@ IDS = {
     "design_id": "DSN-0001",
     "response_id": "RSP-0001", "analysis_id": "ANL-0001", "optimization_id": "OPT-0001",
     "signal_id": "SNR-0001", "confirmation_id": "CNF-0001", "value_id": "CVL-0001", "report_id": "RPT-0001", "format": "pdf", "user_id": "USR-0004",
-    "task_id": "AGT-0001", "action_id": "ACT-0001",
+    "skill_id": "S15", "version_id": "SKV-0001", "task_id": "AGT-0001", "action_id": "ACT-0001",
 }
 # Collections without a project in the path take it as a query parameter.
 QUERY = {"/designs": "project_id=PRJ-0001", "/agent/tasks": "project_id=PRJ-0001"} | dict.fromkeys(
@@ -157,7 +157,7 @@ PROJECT_ROUTES = [
     (method, path)
     for method, path in routes()
     if path not in PUBLIC
-    and not path.startswith(("/auth", "/users", "/audit", "/system"))
+    and not path.startswith(("/auth", "/users", "/audit", "/system", "/skills"))
     and path not in ("/projects", "/agent/status")
 ]
 READS = {"/doe/recommend", "/designs/preview", "/designs/{design_id}/validate", "/analysis/{analysis_id}/surface",
@@ -240,6 +240,7 @@ def test_only_administrators_manage_accounts(client, people):
         for response in (
             person.get("users"), person.get("audit"), person.get("system/backup"), person.post("users", json=body),
             person.patch("users/USR-0003", json={"role": "admin"}),
+            person.patch("skills/S15", json={"enabled": False}),
         ):
             fails(response, 403, "DOE_PERMISSION_DENIED")
     assert len(ok(client.get("users"))) == 5
