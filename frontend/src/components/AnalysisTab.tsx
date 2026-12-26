@@ -15,11 +15,23 @@ export function AnalysisTab({ design, datasets }: { design: Design; datasets: Da
   // Two-level factors cannot support squared terms, so start such designs with a linear model.
   const curved = design.design_matrix.some((run) => Object.values(run.coded).some((x) => Math.abs(x) !== 1))
   const mixture = design.details.mixture !== undefined
-  const [type, setType] = useState(mixture ? design.details.model! : curved ? 'quadratic' : 'linear')
+  // A cubic term needs four settings of a continuous factor.
+  const cubic = design.factors.some(
+    ({ name, type }) =>
+      type === 'continuous' && new Set(design.design_matrix.map((run) => run.actual[name])).size >= 4,
+  )
+  const suggested = design.details.suggested_model
+  const [type, setType] = useState(
+    mixture ? design.details.model! : (suggested?.type ?? (curved ? 'quadratic' : 'linear')),
+  )
   // Designs that cannot separate every interaction start with main effects only.
   const confounded = design.method_id === 'D03' || (design.details.resolution ?? 5) < 5
   const [interactions, setInteractions] = useState<'all' | 'none' | 'chosen'>(
-    !confounded ? 'all' : design.method_id === 'D02' ? 'chosen' : 'none',
+    design.details.alias_chains && confounded
+      ? 'chosen'
+      : confounded || suggested?.include_interactions === false
+        ? 'none'
+        : 'all',
   )
   const [pairs, setPairs] = useState<[string, string][]>([])
   const [exclude, setExclude] = useState<{ response_id: string; reason: string }[]>([])
@@ -81,6 +93,7 @@ export function AnalysisTab({ design, datasets }: { design: Design; datasets: Da
                 <select value={type} onChange={(event) => setType(event.target.value)}>
                   <option value="quadratic">二次（可描述曲率）</option>
                   <option value="linear">一次</option>
+                  {!mixture && cubic && <option value="cubic">三次（連續因子各加三次項）</option>}
                   {mixture && <option value="special_cubic">特殊三次（加入三成分混合項）</option>}
                 </select>
               </Field>

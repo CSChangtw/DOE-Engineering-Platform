@@ -21,7 +21,11 @@ const HINTS: Record<string, string> = {
   D01: '所有水準的完整組合。適合因子少，或含類別因子的情況。',
   D02: '3–10 個因子，每個因子兩個水準。只做全因子的一部分，適合從許多因子中篩選重要的。',
   D03: '用標準直交表以較少試驗比較各因子的水準，可做 S/N 比分析。適合每個因子 2–5 個水準。',
+  D04: '2–8 個連續因子，讓各迴歸係數的估計互不影響。二次設計的高低水準就是最外側的試驗點。',
+  D05: '1–8 個因子，可含類別因子。由電腦依指定的模型選出試驗點，試驗次數可自訂。',
   D06: '3–8 個配方成分，用量合計固定，例如膠結材中水泥、爐石粉與飛灰的比例。',
+  D07: '2–8 個因子，以很少的試驗平均分散在整個範圍，每個因子可有很多水準。適合初步探索。',
+  D08: '2–8 個連續因子，分兩階段：先找出改善方向，再於最佳區域附近建立二次曲面。',
   D09: '3–7 個連續因子，用於二次模型，不包含所有因子同時處於極端的組合。',
   D10: '2–8 個連續因子，用於二次模型。軸點可能超出高低水準，請留意可行性。',
 }
@@ -29,8 +33,19 @@ const HINTS: Record<string, string> = {
 const DEFAULTS = {
   replicates: '1',
   blocking: false,
-  center: { D02: '0', D06: '3', D09: '3', D10: '5' } as Record<string, string>,
+  center: { D02: '0', D04: '3', D06: '3', D09: '3', D10: '5' } as Record<string, string>,
   screening: 'auto',
+  order: '2',
+  polynomial: 'quadratic',
+  polynomialInteractions: true,
+  criterion: 'D',
+  runs: '',
+  repeats: '3',
+  uniformRuns: '',
+  construction: 'auto',
+  stage: 'first_order',
+  surface: 'ccd',
+  surfaceCenter: '',
   array: 'auto',
   mixture: 'simplex_lattice',
   degree: '2',
@@ -60,6 +75,23 @@ function buildOptions(method: string, form: typeof DEFAULTS, factorCount: number
   if (form.randomize && form.seed.trim()) options.random_seed = integer('亂數種子', form.seed)
   if (method in form.center) options.center_points = integer('中心點數', form.center[method])
   if (method === 'D02' && form.screening !== 'auto') options.fraction = Number(form.screening)
+  if (method === 'D04') options.order = Number(form.order)
+  if (method === 'D05') {
+    options.model = form.polynomial
+    options.interactions = form.polynomialInteractions
+    options.criterion = form.criterion
+    options.repeats = integer('重複點數', form.repeats)
+    if (form.runs.trim()) options.runs = integer('試驗次數', form.runs)
+  }
+  if (method === 'D07') {
+    options.construction = form.construction
+    if (form.uniformRuns.trim()) options.runs = integer('試驗次數', form.uniformRuns)
+  }
+  if (method === 'D08') {
+    options.stage = form.stage
+    if (form.stage === 'second_order') options.design = form.surface
+    if (form.surfaceCenter.trim()) options.center_points = integer('中心點數', form.surfaceCenter)
+  }
   if (method === 'D03') options.array = form.array
   if (method === 'D06') {
     const total = parseNumber(form.total)
@@ -181,7 +213,7 @@ export function NewDesignPage({ id }: { id: string }) {
                   setPreview(undefined)
                 }}
               >
-                {['D10', 'D09', 'D01', 'D02', 'D03', 'D06'].map((key) => (
+                {['D10', 'D09', 'D08', 'D04', 'D05', 'D07', 'D01', 'D02', 'D03', 'D06'].map((key) => (
                   <option key={key} value={key}>
                     {METHOD_NAMES[key]}
                   </option>
@@ -215,6 +247,86 @@ export function NewDesignPage({ id }: { id: string }) {
                   ))}
                 </select>
               </Field>
+            )}
+            {method === 'D04' && (
+              <Field label="迴歸模型">
+                <select value={form.order} onChange={(e) => update({ order: e.target.value })}>
+                  <option value="2">二次</option>
+                  <option value="1">一次</option>
+                </select>
+              </Field>
+            )}
+            {method === 'D05' && (
+              <>
+                <Field label="目標模型">
+                  <select value={form.polynomial} onChange={(e) => update({ polynomial: e.target.value })}>
+                    <option value="linear">一次</option>
+                    <option value="quadratic">二次</option>
+                    <option value="cubic">三次</option>
+                  </select>
+                </Field>
+                <Field label="選點準則">
+                  <select value={form.criterion} onChange={(e) => update({ criterion: e.target.value })}>
+                    <option value="D">D-optimal（係數估計最準）</option>
+                    <option value="I">I-optimal（預測最準）</option>
+                  </select>
+                </Field>
+                <Field label="試驗次數（選填）" hint="包含重複點；留白時依模型自動決定">
+                  <input inputMode="numeric" value={form.runs} onChange={(e) => update({ runs: e.target.value })} />
+                </Field>
+                <Field label="重複點數" hint="用來估計純誤差">
+                  <input
+                    inputMode="numeric"
+                    value={form.repeats}
+                    onChange={(e) => update({ repeats: e.target.value })}
+                  />
+                </Field>
+              </>
+            )}
+            {method === 'D07' && (
+              <>
+                <Field label="試驗次數（選填）" hint="留白時為因子數的 3 倍以上；次數越多，可用的模型越完整">
+                  <input
+                    inputMode="numeric"
+                    value={form.uniformRuns}
+                    onChange={(e) => update({ uniformRuns: e.target.value })}
+                  />
+                </Field>
+                <Field label="產生方式">
+                  <select value={form.construction} onChange={(e) => update({ construction: e.target.value })}>
+                    <option value="auto">自動選擇（建議）</option>
+                    <option value="u_table">標準 U 表</option>
+                    <option value="u_star">標準 U* 表</option>
+                    <option value="optimized">電腦搜尋（可指定水準）</option>
+                  </select>
+                </Field>
+              </>
+            )}
+            {method === 'D08' && (
+              <>
+                <Field label="階段">
+                  <select value={form.stage} onChange={(e) => update({ stage: e.target.value })}>
+                    <option value="first_order">第一階段：找改善方向</option>
+                    <option value="second_order">第二階段：找最佳點</option>
+                  </select>
+                </Field>
+                {form.stage === 'second_order' && (
+                  <Field label="二次設計">
+                    <select value={form.surface} onChange={(e) => update({ surface: e.target.value })}>
+                      <option value="ccd">中央合成，可旋轉（軸點會超出）</option>
+                      <option value="ccd_face">中央合成，面心（不超出高低水準）</option>
+                      <option value="bbd">Box-Behnken</option>
+                    </select>
+                  </Field>
+                )}
+                <Field label="中心點數（選填）" hint="留白時使用建議值">
+                  <input
+                    inputMode="numeric"
+                    value={form.surfaceCenter}
+                    onChange={(e) => update({ surfaceCenter: e.target.value })}
+                  />
+                </Field>
+              </>
             )}
             {method === 'D03' && (
               <Field label="直交表">
@@ -303,6 +415,16 @@ export function NewDesignPage({ id }: { id: string }) {
           </div>
           <details>
             <summary>進階選項</summary>
+            {method === 'D05' && (
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={form.polynomialInteractions}
+                  onChange={(e) => update({ polynomialInteractions: e.target.checked })}
+                />
+                目標模型包含二因子交互作用
+              </label>
+            )}
             {method === 'D06' && (
               <label className="check">
                 <input
@@ -354,7 +476,7 @@ export function NewDesignPage({ id }: { id: string }) {
           title={`3. 確認設計：共 ${preview.result.design_size} 次試驗`}
           note={
             diagnostics &&
-            `${preview.request.method === 'D06' ? MODELS[preview.request.design_options.model as string] : '二次'}模型的殘差自由度 ${diagnostics.residual_df}，其中失適性 ${diagnostics.lack_of_fit_df}、純誤差 ${diagnostics.pure_error_df}。`
+            `${MODELS[diagnostics.model]}模型${preview.result.details.suggested_model?.include_interactions === false ? '（不含交互作用）' : ''}的殘差自由度 ${diagnostics.residual_df}，其中失適性 ${diagnostics.lack_of_fit_df}、純誤差 ${diagnostics.pure_error_df}。`
           }
         >
           <Warnings items={preview.result.warnings} />

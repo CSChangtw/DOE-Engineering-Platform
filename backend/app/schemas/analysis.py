@@ -11,8 +11,8 @@ Pair = Annotated[list[str], Field(min_length=2, max_length=2)]
 class ModelSpec(RequestModel):
     """For mixture designs these are Scheffé models; the interaction fields do not apply."""
 
-    type: Literal["linear", "quadratic", "special_cubic"] = Field(
-        default="quadratic", description="special_cubic 只適用於配方設計"
+    type: Literal["linear", "quadratic", "cubic", "special_cubic"] = Field(
+        default="quadratic", description="cubic 加入各連續因子的三次項；special_cubic 只適用於配方設計"
     )
     include_interactions: bool = True
     interactions: list[Pair] | None = Field(

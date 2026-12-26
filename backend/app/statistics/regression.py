@@ -26,6 +26,8 @@ from app.doe_engine.errors import DOEError
 from app.doe_engine.scheffe import scheffe_matrix, scheffe_terms
 
 MAX_COLUMNS = 200
+# Polynomial models by name; a mixture's models are in scheffe.py.
+DEGREES = {"linear": 1, "quadratic": 2, "cubic": 3}
 MIXTURE_LINEAR = "線性混合"
 # Residual sums of squares below this fraction of Σy² are rounding noise, not error.
 _NOISE = 1e-22
@@ -67,9 +69,12 @@ def _check_varied(factors: list[FactorData]) -> None:
 
 
 def build_terms(
-    factors: list[FactorData], quadratic: bool, interactions: bool | list[list[str]]
+    factors: list[FactorData], degree: int, interactions: bool | list[list[str]]
 ) -> list[Term]:
-    """`interactions` is all, none, or a list of pairs of factor names."""
+    """Main effects, interactions, then pure powers up to `degree` of continuous factors.
+
+    `interactions` is all, none, or a list of pairs of factor names.
+    """
     _check_varied(factors)
     main = []
     for factor in factors:
@@ -99,12 +104,13 @@ def build_terms(
         )
 
     terms = main + [_product(a, b) for a, b in pairs]
-    if quadratic:
-        terms += [
-            Term(f"{f.name}²", term.columns**2, [f"{f.name}²"])
-            for f, term in zip(factors, main, strict=True)
-            if not f.categorical
-        ]
+    for power, mark in ((2, "²"), (3, "³")):
+        if power <= degree:
+            terms += [
+                Term(f"{f.name}{mark}", term.columns**power, [f"{f.name}{mark}"])
+                for f, term in zip(factors, main, strict=True)
+                if not f.categorical
+            ]
     return terms
 
 
@@ -185,7 +191,7 @@ def fit_model(
     cells: Sequence[str],
     blocks: Sequence[Any] | None = None,
     *,
-    quadratic: bool = True,
+    degree: int = 2,
     interactions: bool | list[list[str]] = True,
     mixture: str | None = None,
 ) -> dict[str, Any]:
@@ -198,7 +204,7 @@ def fit_model(
     terms = (
         _mixture_terms(factors, mixture)
         if mixture
-        else build_terms(factors, quadratic, interactions)
+        else build_terms(factors, degree, interactions)
     )
     has_blocks = blocks is not None and len(set(blocks)) > 1
     block = _sum_coding("區集", blocks) if has_blocks else Term("區集", np.empty((n, 0)))

@@ -1,4 +1,4 @@
-# 設計引擎（D01、D02、D03、D06、D09、D10）
+# 設計引擎（D01–D10）
 
 ```python
 from app.doe_engine.base import DesignRequest
@@ -25,7 +25,11 @@ result.metadata  # 種子、引擎版本、診斷資訊、warnings
 | D01 `full_factorial` | 1 個以上；連續（`levels` 或 `low`/`high`）、類別（`levels`） | 無 |
 | D02 `fractional_factorial` | 3–10 個，每個因子兩個水準；連續（`low`/`high`）或類別 | `fraction`、`center_points`（預設 0，因子須全為連續） |
 | D03 `taguchi` | 每個因子 2–5 個水準，連續或類別 | `array`、`columns` |
+| D04 `orthogonal_regression` | 2–8 個連續因子 | `order`、`center_points`（預設 3）、`fraction`、`scaling` |
+| D05 `polynomial_regression` | 1–8 個，連續（可指定 `levels`）或類別 | `model`、`interactions`、`criterion`、`runs`、`repeats`、`candidate_levels` |
 | D06 `mixture` | 3–8 個配方成分 | `design`、`total`、`degree`、`model`、`center_points`、`axial_points`、`edge_points` |
+| D07 `uniform` | 2–8 個，連續（可指定 `levels`）或類別 | `runs`、`construction` |
+| D08 `rsm` | 2–8 個連續因子 | `stage`、`design`、`center_points`、`fraction`、`scaling` |
 | D09 `bbd` | 3–7 個連續因子 | `center_points`（預設 3） |
 | D10 `ccd` | 2–8 個連續因子 | `center_points`（預設 5）、`alpha`、`scaling`、`fraction` |
 
@@ -44,6 +48,22 @@ result.metadata  # 種子、引擎版本、診斷資訊、warnings
 - `columns` 可依因子順序指定欄號。未指定時，優先選主效應不與二因子交互作用混淆的欄位；因子較多時無法避免。
 - 不支援虛擬水準、外側直交表與點線圖指定交互作用。
 
+### D04 迴歸正交設計
+
+- `order`：1 為二水準設計加中心點；2（預設）為中央合成設計，軸點距離取 α² = (√(F·N) − F)/2，使平方項扣除平均後也互相正交。F 為因子點數，N 為總次數。
+- 二次設計預設 `scaling=inscribed`：`low`／`high` 就是最外側的試驗點，不會超出。
+- `metadata["orthogonality"]` 記錄模型項、XᵀX、標準化後的最大非對角項、矩陣秩與條件數。
+- 依設計值判斷正交；實際配比與設計不同時，正交性會略為降低，請看分析結果的 VIF。
+
+### D05 多項式迴歸設計
+
+- `model`：`linear`、`quadratic`（預設）或 `cubic`（各連續因子加三次項，不含混合三次項）；`interactions` 預設 true。
+- `criterion`：`D`（預設，係數估計最準）或 `I`（整個範圍的平均預測變異最小）。
+- `runs` 含重複點，預設為模型項數 + 3 + `repeats`；`repeats` 預設 3，用來估計純誤差。上限 200 次。
+- 候選點為各因子等間距水準的所有組合，`candidate_levels` 預設 3（三次模型為 5）；因子有 `levels` 時只用指定的水準。候選組合上限 20,000。
+- 以逐點交換法從多個起始設計搜尋，得到的是找到的最佳解，不保證是全域最佳。相同輸入得到相同的試驗點，`random_seed` 只影響試驗順序。
+- 不支援因子之間的限制條件（例如兩種摻料合計上限）。
+
 ### D06 配方設計
 
 - 因子 `type` 為 `mixture`，給 `low` 與 `high`（最少與最多用量）。所有成分合計等於 `total`（預設 1）。
@@ -52,6 +72,22 @@ result.metadata  # 種子、引擎版本、診斷資訊、warnings
 - `model`：`linear`、`quadratic`（預設）、`special_cubic`，用來確認試驗點足以估計該模型。
 - 編碼值為 L-虛擬成分：`實際值 = 下限 + (total − 下限總和) × 編碼值`。
 - 不支援 D-optimal 選點，也不支援配方成分與製程因子（如水膠比、養護溫度）合併在同一設計。
+
+### D07 均勻設計
+
+- `runs`：4–100，且至少為因子數 + 2；預設為因子數的 3 倍（至少 6）。
+- `construction`：
+  - `u_table`、`u_star`：以好格子點法構造的 U 表與 U* 表，欄位選中心化 L2 偏差最小的組合。`metadata["uniformity"]` 記錄表名與生成元。
+  - `optimized`：以搜尋產生，**不是標準 U 表**。因子指定了 `levels` 或含類別因子時採用，可用不等間距水準；試驗次數必須是各水準數的公倍數。
+  - `auto`（預設）：能用 U 表時取兩者中偏差較小的，否則用搜尋。
+- 記錄中心化與環繞 L2 偏差、同規模隨機設計的平均偏差，以及因子間最大相關係數。
+- 均勻設計不保證正交，也沒有重複點；需要純誤差時請增加 `replicates`。
+
+### D08 反應曲面法
+
+- `stage=first_order`：二水準設計加中心點（預設 4），用來找改善方向與檢查曲率。
+- `stage=second_order`（預設）：`design` 為 `ccd`（可旋轉）、`ccd_face`（面心）或 `bbd`，矩陣與 D09、D10 相同。
+- 分析時會提供最陡路徑與駐點分析，見 `ANALYSIS.md`。
 
 ## 共用選項
 
@@ -73,4 +109,7 @@ result.metadata  # 種子、引擎版本、診斷資訊、warnings
 - 部分因子的產生方式以窮舉搜尋確認為最小混淆，解析度與 Montgomery 教科書的表一致；混淆關係由矩陣逐一檢查。
 - 直交表與 pyDOE3 逐格比對，並檢查任兩欄的平衡。
 - 極端頂點以 McLean 與 Anderson（1966）的照明彈案例比對 8 個頂點；另以隨機範圍檢查所有點都符合上下限與總量。
+- 迴歸正交設計的軸點距離與教科書的表一致；2–8 個因子的正交性另以相關係數矩陣檢查。
+- D-optimal 與 I-optimal：兩因子二次模型、6–8 次試驗時，與所有可能的設計逐一比較，確認為最佳。
+- U 表以 L∞ 偏差對照方開泰發表的使用表：U5、U7 與 U*9(9²) 相符。部分偶數次的 U* 表，發表值使用的評比方式無法重現，因此只驗證構造方式與均勻性，欄位可能與書上的使用表不同。
 - 可旋轉 α 對照公開值，並檢查四階動差條件；部分因子檢查主效應與二因子交互作用互不混淆。

@@ -84,6 +84,11 @@ def _check_axial_settings(factors: list[ContinuousFactor], reach: float) -> list
     return warnings
 
 
+def default_fraction(k: int) -> int:
+    """The smallest factorial part of resolution V or higher."""
+    return max((p for (n, p) in _GENERATORS if n == k), default=0)
+
+
 class CentralCompositeEngine(DesignEngine):
     method_id = "D10"
 

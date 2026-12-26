@@ -20,7 +20,11 @@ export const METHOD_NAMES: Record<string, string> = {
   D01: '全因子設計',
   D02: '部分因子設計',
   D03: '田口式設計',
+  D04: '迴歸正交設計',
+  D05: '多項式迴歸設計',
   D06: '配方設計',
+  D07: '均勻設計',
+  D08: '反應曲面法',
   D09: 'Box-Behnken 設計',
   D10: '中央合成設計',
 }
@@ -32,11 +36,14 @@ export const POINT_TYPES: Record<string, string> = {
   edge: '邊點',
   vertex: '頂點',
   blend: '混合點',
+  optimal: '最適點',
+  uniform: '均勻點',
 }
 
 export const MODELS: Record<string, string> = {
   linear: '一次',
   quadratic: '二次',
+  cubic: '三次',
   special_cubic: '特殊三次',
 }
 

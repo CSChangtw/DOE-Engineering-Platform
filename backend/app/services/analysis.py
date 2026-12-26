@@ -13,9 +13,10 @@ from app.schemas.analysis import ModelSpec
 from app.services.mixes import continuous_coding, mixture_total, to_total
 from app.services.responses import ResponseContext
 from app.statistics.descriptive import describe
-from app.statistics.regression import FactorData, fit_model
+from app.statistics.regression import DEGREES, FactorData, fit_model
+from app.statistics.surface import canonical_analysis, steepest_path
 
-ANALYSIS_VERSION = "1.3.0"
+ANALYSIS_VERSION = "1.4.0"
 
 
 def batch_observations(
@@ -70,13 +71,15 @@ def _model_options(design: Design, model: ModelSpec) -> dict[str, Any]:
             raise DOEError(
                 "DOE_MODEL_INVALID", "配方模型的混合項由模型階數決定，不可另外指定交互作用。"
             )
+        if model.type == "cubic":
+            raise DOEError("DOE_MODEL_INVALID", "配方設計請使用特殊三次模型。")
         return {"mixture": model.type}
     if model.type == "special_cubic":
         raise DOEError("DOE_MODEL_INVALID", "特殊三次模型只適用於配方設計。")
     if model.interactions is not None and not model.include_interactions:
         raise DOEError("DOE_MODEL_INVALID", "不含交互作用時，不可另外指定交互作用。")
     return {
-        "quadratic": model.type == "quadratic",
+        "degree": DEGREES[model.type],
         "interactions": model.include_interactions
         if model.interactions is None
         else model.interactions,
@@ -140,6 +143,10 @@ def analyse(
     result["coding"] = coding
     if total is not None:
         result["mixture"] = {"total": total}
+    elif model.type == "quadratic":
+        result["canonical"] = canonical_analysis(result, observations)
+    elif model.type == "linear":
+        result["steepest"] = steepest_path(result, observations, design.factors)
     result["warnings"] += _alias_warnings(design, result["terms"])
 
     present = {row["run_order"] for row in observations}

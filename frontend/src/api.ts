@@ -78,7 +78,19 @@ export interface Catalog {
   arrays: { name: string; runs: number; column_levels: number[] }[]
 }
 
+export interface ModelChoice {
+  type: string
+  include_interactions: boolean
+}
+
+export interface PathPoint {
+  settings: Record<string, number>
+  predicted: number
+  inside: boolean
+}
+
 export interface ModelDiagnostics {
+  model: string
   residual_df: number
   lack_of_fit_df: number
   pure_error_df: number
@@ -100,6 +112,39 @@ export interface DesignPreview {
     /** D06 */
     mixture?: { total: number }
     model?: string
+    /** D04, D05, D07 and D08 */
+    suggested_model?: ModelChoice
+    alpha?: number
+    /** D04 */
+    order?: 1 | 2
+    orthogonality?: {
+      terms: string[]
+      xtx: number[][]
+      max_off_diagonal: number
+      orthogonal: boolean
+      rank: number
+      condition_number: number
+    }
+    /** D05 */
+    optimality?: {
+      criterion: 'D' | 'I'
+      candidates: number
+      repeats: number
+      d_efficiency: number
+      average_variance: number
+      max_variance: number
+    }
+    /** D07 */
+    uniformity?: {
+      construction: 'u_table' | 'u_star' | 'optimized'
+      table: string | null
+      generators: number[] | null
+      centered_l2: number
+      random_centered_l2: number
+      max_correlation: number
+    }
+    /** D08 */
+    stage?: 'first_order' | 'second_order'
   }
   design_matrix: Run[]
 }
@@ -238,6 +283,17 @@ export interface Analysis extends AnalysisSummary {
     /** Absent in analyses made before actual proportions could be recorded. */
     measured_batches?: number
     mixture?: { total: number }
+    /** Quadratic models; null when each category has its own surface. */
+    canonical?: {
+      nature: 'maximum' | 'minimum' | 'saddle'
+      ridge: boolean
+      inside: boolean
+      settings: Record<string, number>
+      predicted: number
+      axes: { eigenvalue: number; direction: Record<string, number> }[]
+    } | null
+    /** First-order models. */
+    steepest?: { base_factor: string; significant: boolean; ascent: PathPoint[]; descent: PathPoint[] } | null
     warnings: string[]
   }
 }

@@ -35,7 +35,11 @@ METHODS = {
     "D01": "全因子設計",
     "D02": "部分因子設計",
     "D03": "田口式設計",
+    "D04": "迴歸正交設計",
+    "D05": "多項式迴歸設計",
     "D06": "配方設計",
+    "D07": "均勻設計",
+    "D08": "反應曲面法",
     "D09": "Box-Behnken 設計",
     "D10": "中央合成設計（CCD）",
 }
@@ -45,7 +49,7 @@ MIXTURE_DESIGNS = {
     "simplex_centroid": "單體形心",
     "extreme_vertices": "極端頂點",
 }
-MODELS = {"linear": "一次", "quadratic": "二次", "special_cubic": "特殊三次"}
+MODELS = {"linear": "一次", "quadratic": "二次", "cubic": "三次", "special_cubic": "特殊三次"}
 SIGNAL_GOALS = {"larger": "望大", "smaller": "望小", "nominal": "望目"}
 REPLICATION = {
     "batch": "獨立拌次的平均值",
@@ -59,8 +63,17 @@ POINT_TYPES = {
     "edge": "邊點",
     "vertex": "頂點",
     "blend": "混合點",
+    "optimal": "最適點",
+    "uniform": "均勻點",
 }
 GOALS = {"maximize": "越高越好", "minimize": "越低越好", "target": "接近目標值", "range": "限制範圍"}
+CONSTRUCTIONS = {
+    "u_table": "標準 U 表構造",
+    "u_star": "標準 U* 表構造",
+    "optimized": "自行搜尋產生，不是標準 U 表",
+}
+RSM_DESIGNS = {"ccd": "可旋轉中央合成", "ccd_face": "面心中央合成", "bbd": "Box-Behnken"}
+NATURE = {"maximum": "最大值", "minimum": "最小值", "saddle": "鞍點（往不同方向會升高或降低）"}
 STATUS = {"pending": "數據未齊全", "confirmed": "確認通過", "not_confirmed": "確認未通過"}
 ROMAN = {3: "III", 4: "IV", 5: "V", 6: "VI", 7: "VII", 8: "VIII", 9: "IX", 10: "X"}
 TOTALS = ("區集", "模型", "殘差", "總和（校正）")
@@ -313,6 +326,57 @@ class Report:
                     Paragraph("互相混淆、無法分辨的效應（只列主效應與二因子交互作用）："),
                     Bullets(shared),
                 )
+        if "stage" in details:
+            first = details["stage"] == "first_order"
+            self.add(
+                Paragraph(
+                    "反應曲面法第一階段：以二水準設計與中心點估計改善方向並檢查曲率。"
+                    if first
+                    else f"反應曲面法第二階段：採用{RSM_DESIGNS[details['design']]}設計，"
+                    "估計二次反應曲面。"
+                )
+            )
+        if "orthogonality" in details:
+            check = details["orthogonality"]
+            self.add(
+                Paragraph(
+                    f"{'一' if details['order'] == 1 else '二'}次迴歸正交設計"
+                    + (f"，軸點距離 {num(details['alpha'])}" if details["order"] == 2 else "")
+                    + f"。{len(check['terms'])} 個模型項兩兩"
+                    + ("正交" if check["orthogonal"] else "不完全正交")
+                    + f"（標準化 XᵀX 的最大非對角項為 {num(check['max_off_diagonal'])}），"
+                    f"矩陣秩 {check['rank']}，條件數 {num(check['condition_number'])}。"
+                    + ("平方項以扣除平均後計算。" if details["order"] == 2 else "")
+                )
+            )
+        if "optimality" in details:
+            choice, model = details["optimality"], details["suggested_model"]
+            self.add(
+                Paragraph(
+                    f"以 {choice['criterion']}-optimal 準則，從 {choice['candidates']} 個候選組合中"
+                    f"選出，目標模型為{MODELS[model['type']]}模型"
+                    + ("，含二因子交互作用" if model["include_interactions"] else "")
+                    + f"；其中 {choice['repeats']} 次為重複點。D 效率 "
+                    f"{num(choice['d_efficiency'], 3)}%，平均預測變異 "
+                    f"{num(choice['average_variance'], 3)}（以單一拌次的誤差變異為 1）。"
+                )
+            )
+        if "uniformity" in details:
+            spread = details["uniformity"]
+            self.add(
+                Paragraph(
+                    f"設計來源：{CONSTRUCTIONS[spread['construction']]}"
+                    + (
+                        f"，{spread['table']}，生成元 "
+                        + "、".join(map(str, spread["generators"]))
+                        if spread["table"]
+                        else ""
+                    )
+                    + f"。中心化 L2 偏差 {num(spread['centered_l2'])}（隨機設計平均 "
+                    f"{num(spread['random_centered_l2'])}，越小越均勻），因子間最大相關係數 "
+                    f"{num(spread['max_correlation'], 3)}。"
+                )
+            )
         if "array" in details:
             self.add(
                 Paragraph(
@@ -555,6 +619,7 @@ class Report:
             if more:
                 caption += f"。只列影響最大的 {len(fixed)} 組因子，另有 {more} 組未列出"
             self.add(Figure(caption + ("。不可行的配方留白。" if balances[0] else "。離試驗點太遠的區域留白。"), png))
+        self._surface_reading(name, unit, result)
         if "diagnostics" in result:
             diagnostics = result["diagnostics"]
             suffix = f"（{unit}）" if unit else ""
@@ -578,6 +643,44 @@ class Report:
             + excluded
             + result["warnings"]
         )
+
+    def _surface_reading(self, name: str, unit: str | None, result: dict[str, Any]) -> None:
+        """The stationary point of a quadratic model, or the steepest path of a linear one."""
+        if canonical := result.get("canonical"):
+            text = (
+                f"正準分析：二次曲面的駐點為{NATURE[canonical['nature']]}，位於"
+                f"{self._settings(canonical['settings'])}，預測值 "
+                f"{with_unit(num(canonical['predicted']), unit)}（模型預測值，非實測）；特徵值為 "
+                + "、".join(num(axis["eigenvalue"]) for axis in canonical["axes"])
+                + "。"
+            )
+            if canonical["ridge"]:
+                text += "有方向的曲率接近零，沿該方向改變配比時預測值變化不大。"
+            if not canonical["inside"]:
+                text += "駐點在試驗範圍外，屬於外插，不可直接採用。"
+            self.add(Paragraph(text))
+        if path := result.get("steepest"):
+            names = list(path["ascent"][0]["settings"])
+            rows = [
+                [
+                    label,
+                    *(num(point["settings"][n]) for n in names),
+                    num(point["predicted"]),
+                    "範圍內" if point["inside"] else "外插",
+                ]
+                for label, key in (("上升", "ascent"), ("下降", "descent"))
+                for point in path[key][1:]
+            ]
+            if rows:
+                self.add(
+                    Table(
+                        f"{name}的最陡上升與下降路徑（模型預測值，非實測）",
+                        ["方向", *(f"#{self._factor(n)}" for n in names), "#預測值", "試驗範圍"],
+                        rows,
+                    )
+                )
+            if not path["significant"]:
+                self.add(Paragraph("沒有因子的主效應達統計顯著，路徑方向不可靠。", "note"))
 
     def _anova(self, name: str, result: dict[str, Any]) -> None:
         lack = result.get("lack_of_fit") or {}
