@@ -6,7 +6,10 @@
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "build": "tsc && vite build",
-    "preview": "vite preview --host 0.0.0.0 --port 5173"
+    "preview": "vite preview --host 0.0.0.0 --port 5173",
+    "test": "vitest run --dir src",
+    "e2e": "npm run build && playwright test",
+    "typecheck": "tsc && tsc -p e2e"
   },
   "dependencies": {
     "plotly.js-cartesian-dist-min": "^3.7.0",
@@ -14,11 +17,14 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@playwright/test": "1.63.0",
+    "@types/node": "^22.20.8",
     "@types/plotly.js": "^3.0.16",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^5.0.0",
     "typescript": "~5.9.0",
-    "vite": "^7.3.0"
+    "vite": "^7.3.0",
+    "vitest": "^5.1.2"
   }
 }

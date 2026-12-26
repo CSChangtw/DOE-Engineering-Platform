@@ -48,8 +48,18 @@ npm run dev
 ## 執行測試
 ```bash
 cd backend
-pytest
+pip install -e ".[dev]"
+pytest                             # 後端
+
+cd ../frontend
+npm ci
+npm test                           # 網頁的計算與格式
+npx playwright install chromium    # 只需執行一次
+npm run e2e                        # 用瀏覽器實際操作網頁
 ```
+`npm run e2e` 會自行啟動後端，使用暫時的空白資料庫，不會動到既有資料；後端套件若裝在虛擬環境，請先啟用，或用環境變數 `PYTHON` 指定。
+
+每次推送到 GitHub 都會自動執行以上全部測試，另外包含 PostgreSQL 與 Docker 啟動檢查，結果在 repo 的 Actions 頁面。瀏覽器測試失敗時，可在該次執行的頁面下載 `browser-test-report`，內有截圖與操作過程。
 
 ## Docker
 ```bash

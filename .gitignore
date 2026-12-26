@@ -16,3 +16,5 @@ backups/
 certs/
 *.crt
 *.key
+test-results/
+playwright-report/

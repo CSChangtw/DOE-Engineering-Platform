@@ -1,0 +1,79 @@
+import { expect, SLAG, SP, test, WB } from './app'
+
+test('create a project, its factors and a design', async ({ app, page }) => {
+  await app.open('')
+  await app.field('專案名稱').fill('爐石粉混凝土')
+  await app.button('建立專案').click()
+  const add = async (values: Record<string, string>) => {
+    for (const [label, value] of Object.entries(values)) await app.field(label).fill(value)
+    await app.button('新增因子').click()
+  }
+  await add({ 因子名稱: '水膠比', 低水準: '0.5', 高水準: '0.35' })
+  await expect(page.getByRole('alert')).toContainText('水準範圍')
+  await add({ 因子名稱: '水膠比', 低水準: '0.35', 高水準: '0.5' })
+  await expect(page.locator('.list strong', { hasText: '水膠比' })).toBeVisible()
+  await add({ 因子名稱: '爐石粉', '單位（選填）': '%', 低水準: '20', 高水準: '60' })
+  await expect(page.locator('.list strong', { hasText: '爐石粉' })).toBeVisible()
+
+  await page.getByRole('link', { name: '產生新設計' }).click()
+  await app.button('預覽設計').click()
+  await expect(page.getByRole('heading', { name: '3. 確認設計：共 13 次試驗' })).toBeVisible()
+  const previewed = await page.locator('tbody tr').allInnerTexts()
+  await app.button('確認並保存設計').click()
+  await expect(page).toHaveURL(/designs\/DSN-/)
+  await expect(page.locator('tbody tr')).toHaveCount(13)
+  // What is saved is exactly what was previewed, in the same random order.
+  expect(await page.locator('tbody tr').allInnerTexts()).toEqual(previewed)
+})
+
+for (const [method, runs] of Object.entries({ D01: 8, D02: 4, D03: 4, D04: 17, D05: 16, D07: 9, D08: 12, D09: 15, D10: 19 })) {
+  test(`${method} can be previewed`, async ({ app, page }) => {
+    await app.open(`projects/${await app.project(WB, SLAG, SP)}/new-design`)
+    await app.field('設計方法').selectOption(method)
+    await app.button('預覽設計').click()
+    await expect(page.getByRole('heading', { name: `共 ${runs} 次試驗` })).toBeVisible()
+  })
+}
+
+test('a mixture adds up to its total', async ({ app, page }) => {
+  const part = (name: string, low: number, high: number) => ({ name, type: 'mixture', low, high })
+  const project = await app.project(part('水泥', 40, 100), part('爐石', 0, 60), part('飛灰', 0, 60))
+  await app.open(`projects/${project}/new-design`)
+  await app.field('配方總量').fill('100')
+  await app.button('預覽設計').click()
+  await expect(page.getByText('3. 確認設計')).toBeVisible()
+  for (const row of await page.locator('tbody tr').all()) {
+    const parts = (await row.locator('td').allInnerTexts()).slice(-3).map(Number)
+    expect(parts.reduce((sum, x) => sum + x, 0)).toBeCloseTo(100, 2)
+  }
+})
+
+for (const purpose of ['prediction', 'optimization', 'screening', 'comparison', 'exploration', 'robustness']) {
+  test(`recommendations for ${purpose} can be adopted`, async ({ app, page }) => {
+    await app.open(`projects/${await app.project(WB, SLAG, SP)}/new-design`)
+    await page.getByText('不確定選哪一種？').click()
+    await app.field('研究目的').selectOption(purpose)
+    await app.button('推薦方法').click()
+    await expect(page.locator('.choice').first()).toBeVisible()
+    const more = page.getByText(/^其他可行方法/)
+    if (await more.isVisible()) await more.click()
+    for (const choice of await page.locator('.choice').all()) {
+      const head = await choice.locator('.choice-head').innerText()
+      await choice.getByRole('button').click()
+      const runs = head.match(/(\d+) 次試驗/)![1]
+      await expect(page.getByRole('heading', { name: `共 ${runs} 次試驗` })).toBeVisible()
+      expect(head).toContain(await app.field('設計方法').locator('option:checked').innerText())
+    }
+  })
+}
+
+test('explains why nothing can be recommended', async ({ app, page }) => {
+  await app.open(`projects/${await app.project(WB, SLAG, SP)}/new-design`)
+  await page.getByText('不確定選哪一種？').click()
+  await app.field('最多試驗次數（選填）').fill('5')
+  await app.button('推薦方法').click()
+  await expect(page.getByText('沒有方法符合所有條件')).toBeVisible()
+  await app.field('最多試驗次數（選填）').fill('很多')
+  await app.button('推薦方法').click()
+  await expect(page.getByRole('alert')).toContainText('1 到 200 的整數')
+})
