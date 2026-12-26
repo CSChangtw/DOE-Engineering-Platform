@@ -11,6 +11,7 @@ from app.api import (
     projects,
     reports,
     responses,
+    system,
     users,
 )
 from app.doe_engine.registry import list_methods
@@ -27,6 +28,7 @@ router.include_router(analysis.router)
 router.include_router(optimization.router)
 router.include_router(confirmations.router)
 router.include_router(reports.router)
+router.include_router(system.router)
 
 
 @router.get("/health", tags=["system"])

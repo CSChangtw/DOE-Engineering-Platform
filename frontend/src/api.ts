@@ -30,6 +30,15 @@ export interface AuditEntry {
   details: Record<string, unknown>
 }
 
+export interface BackupStatus {
+  configured: boolean
+  healthy: boolean
+  count: number
+  last: string | null
+  size: number | null
+  error: string | null
+}
+
 export interface Project {
   project_id: string
   name: string

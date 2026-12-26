@@ -1,11 +1,14 @@
 import { useState } from 'react'
 import { getAll, post, type Project } from '../api'
+import { useUser } from '../auth'
+import { BackupAlert } from '../components/BackupCard'
 import { Card, ErrorBox, Field, Loading } from '../components/ui'
 import { ROLES } from '../format'
 import { go, useAction, useLoad } from '../hooks'
 
 export function ProjectsPage() {
   const projects = useLoad('projects', () => getAll<Project>('projects'))
+  const user = useUser()
   const create = useAction()
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
@@ -13,6 +16,7 @@ export function ProjectsPage() {
   return (
     <>
       <h1>研究專案</h1>
+      {user.role === 'admin' && <BackupAlert />}
       <Card title="建立專案">
         <form
           onSubmit={(event) => {

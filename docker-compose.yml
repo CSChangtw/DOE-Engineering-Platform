@@ -1,3 +1,5 @@
+# Plain HTTP, for one computer or a trusted network.
+# For HTTPS use docker-compose.https.yml, see documentation/DEPLOYMENT.md.
 services:
   backend:
     build: ./backend
@@ -5,18 +7,43 @@ services:
       - "8000:8000"
     environment:
       DATABASE_URL: sqlite:////data/doe_platform.db
-      # Set COOKIE_SECURE=1 when the site is served over HTTPS; see documentation/ACCESS.md.
-      COOKIE_SECURE: ${COOKIE_SECURE:-0}
       TOKEN_HOURS: ${TOKEN_HOURS:-12}
+      BACKUP_DIR: /backups
     volumes:
       - doe_data:/data
+      - ${BACKUP_PATH:-./backups}:/backups:ro
   frontend:
-    build: ./frontend
+    build:
+      context: ./frontend
+      target: http
     ports:
       - "5173:5173"
     environment:
       API_TARGET: http://backend:8000
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
+  backup:
+    build: ./backend
+    command: ["python", "-m", "app.backup", "run"]
+    healthcheck:
+      test: ["CMD", "python", "-m", "app.backup", "check"]
+      interval: 10m
+      start_period: 2m
+      start_interval: 10s
+    init: true
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: sqlite:////data/doe_platform.db
+      BACKUP_DIR: /backups
+      BACKUP_TIME: ${BACKUP_TIME:-02:30}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-30}
+      BACKUP_KEEP_MONTHS: ${BACKUP_KEEP_MONTHS:-12}
+    volumes:
+      - doe_data:/data
+      - ${BACKUP_PATH:-./backups}:/backups
+    depends_on:
+      backend:
+        condition: service_healthy
 volumes:
   doe_data:

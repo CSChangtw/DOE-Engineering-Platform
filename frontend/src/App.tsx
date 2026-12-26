@@ -1,5 +1,6 @@
 import { AuthGate, signOut, useUser } from './auth'
 import { AuditTable } from './components/AuditTable'
+import { BackupCard } from './components/BackupCard'
 import { Card, ErrorBox } from './components/ui'
 import { useAction, useRoute } from './hooks'
 import { AccountPage } from './pages/AccountPage'
@@ -28,6 +29,7 @@ function Page({ route }: { route: string[] }) {
     return (
       <>
         <h1>系統操作紀錄</h1>
+        <BackupCard />
         <Card title="所有專案、帳號與登入">
           <AuditTable path="audit" />
         </Card>

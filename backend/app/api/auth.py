@@ -1,6 +1,6 @@
 import os
 
-from fastapi import APIRouter, Response
+from fastapi import APIRouter, Request, Response
 from sqlalchemy import select
 
 from app.api.access import Actor
@@ -36,8 +36,14 @@ def user_read(user: User) -> UserRead:
     )
 
 
-def _sign_in(body: Credentials, session: PublicSession) -> tuple[User, str, AuthToken]:
-    user = check_credentials(session, body.username, body.password)
+def _address(request: Request) -> str:
+    return request.client.host if request.client else ""
+
+
+def _sign_in(
+    body: Credentials, session: PublicSession, request: Request
+) -> tuple[User, str, AuthToken]:
+    user = check_credentials(session, body.username, body.password, _address(request))
     if user is None:
         known = session.scalar(
             select(User.id).where(User.username == body.username.strip().lower())
@@ -58,18 +64,18 @@ def auth_status(session: PublicSession) -> AuthStatus:
 
 
 @router.post("/token")
-def create_token(body: Credentials, session: PublicSession) -> TokenRead:
+def create_token(body: Credentials, session: PublicSession, request: Request) -> TokenRead:
     """For programs: send the token as `Authorization: Bearer …`."""
-    _, token, row = _sign_in(body, session)
+    _, token, row = _sign_in(body, session, request)
     return TokenRead(access_token=token, expires_at=as_utc(row.expires_at))
 
 
 @router.post("/session")
 def create_browser_session(
-    body: Credentials, session: PublicSession, response: Response
+    body: Credentials, session: PublicSession, request: Request, response: Response
 ) -> UserRead:
     """For the web interface: the token goes into a cookie that scripts cannot read."""
-    user, token, _ = _sign_in(body, session)
+    user, token, _ = _sign_in(body, session, request)
     response.set_cookie(COOKIE, token, httponly=True, samesite="strict", secure=COOKIE_SECURE)
     return user_read(user)
 
@@ -90,11 +96,16 @@ def me(session: SignedInSession) -> UserRead:
 
 
 @router.post("/password")
-def change_password(body: PasswordChange, session: SignedInSession) -> UserRead:
+def change_password(
+    body: PasswordChange, session: SignedInSession, request: Request
+) -> UserRead:
     """Change one's own password and sign out everywhere else."""
     actor: Actor = session.info["actor"]
     user = session.get(User, actor.user_id)
-    if check_credentials(session, user.username, body.current_password) is None:
+    if (
+        check_credentials(session, user.username, body.current_password, _address(request))
+        is None
+    ):
         raise DOEError("DOE_INVALID_INPUT", "目前的密碼不正確。")
     if body.new_password == body.current_password:
         raise DOEError("DOE_INVALID_INPUT", "新密碼不可與目前的密碼相同。")

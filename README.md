@@ -18,7 +18,7 @@
 5. 建立 Agent / Skill 契約。
 6. 建立基本測試與 Docker 部署骨架。
 
-> 目前可用的設計引擎：D01 全因子、D09 Box-Behnken、D10 中央合成，用法見 `documentation/DESIGN_ENGINES.md`。試驗數據、ANOVA 與二次迴歸見 `documentation/ANALYSIS.md`。操作介面見 `documentation/USER-MANUAL.md`。多目標最佳化見 `documentation/OPTIMIZATION.md`，實際配比與確認試驗見 `documentation/CONFIRMATION.md`，試驗報告見 `documentation/REPORTS.md`。其餘七種方法與 Agent 尚未實作。各方法須依方法規格逐一實作、驗證及建立測試案例後才能標示為可用。
+> 目前可用的設計引擎：D01 全因子、D09 Box-Behnken、D10 中央合成，用法見 `documentation/DESIGN_ENGINES.md`。試驗數據、ANOVA 與二次迴歸見 `documentation/ANALYSIS.md`。操作介面見 `documentation/USER-MANUAL.md`。多目標最佳化見 `documentation/OPTIMIZATION.md`，實際配比與確認試驗見 `documentation/CONFIRMATION.md`，試驗報告見 `documentation/REPORTS.md`，HTTPS 部署、備份與還原見 `documentation/DEPLOYMENT.md`。其餘七種方法與 Agent 尚未實作。各方法須依方法規格逐一實作、驗證及建立測試案例後才能標示為可用。
 
 ## 本機啟動（Backend）
 ```bash
@@ -33,7 +33,7 @@ API 文件： http://127.0.0.1:8000/docs （用法見 `documentation/API.md` 與
 
 第一次使用請建立管理員：`python -m app.cli create-admin`。角色與安全注意事項見 `documentation/ACCESS.md`。
 
-> 預設以 HTTP 執行，只適合信任的內部網路；對外開放前請先設定 HTTPS。
+> 預設以 HTTP 執行，只適合信任的內部網路；給其他人使用請依 `documentation/DEPLOYMENT.md` 啟用 HTTPS。
 
 使用 PostgreSQL：`pip install -e ".[postgres]"`，並設定 `DATABASE_URL=postgresql+psycopg://使用者:密碼@主機/資料庫`。
 

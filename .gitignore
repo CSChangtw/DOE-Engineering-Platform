@@ -12,3 +12,7 @@ coverage/
 .DS_Store
 *.egg-info/
 build/
+backups/
+certs/
+*.crt
+*.key
