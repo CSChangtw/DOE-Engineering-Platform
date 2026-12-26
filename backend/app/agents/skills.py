@@ -13,6 +13,8 @@ class Skill:
     id: str
     name: str
     version: str
+    category: str
+    engine: str  # the Python module that does the calculations, or "none"
     description: str
     text: str
 

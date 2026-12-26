@@ -39,11 +39,26 @@
 
 ## 運作方式
 
-- 一個 Master Agent 依任務載入 Skill：研究規劃（S00）、方法選擇（S01）、統計分析（S12）、最佳化（S14）。內容在 `backend/app/agents/skills/`。
+- 一個 Master Agent 依任務載入 17 個 Skill，見下表。內容在 `backend/app/agents/skills/`。
 - 數值由設計、統計與最佳化引擎計算；AI 取得結果後說明。平台不會逐一核對文字中引用的數字。
 - 每次回答最多 20 個步驟。伺服器重新啟動時，處理中的對話會標示為中斷，可以重試。
 - 可追溯：保存每則訊息、模型、指示版本、使用的工具與 Skill 版本、提案內容與決定時間。
 - 目前沒有自動測試檢查 AI 回答的品質；自動測試使用模擬的 AI 服務，驗證權限、提案流程與錯誤處理。
+
+## Skill
+
+| 分類 | Skill |
+|---|---|
+| 規劃 | S00 `research-planning`、S01 `doe-method-selection` |
+| 設計方法 | S02 `full-factorial`、S03 `fractional-factorial`、S04 `taguchi`、S05 `orthogonal-regression`、S06 `polynomial-regression`、S07 `mixture-design`、S08 `uniform-design`、S09 `rsm`、S10 `bbd`、S11 `ccd` |
+| 分析 | S12 `statistical-analysis`、S13 `model-validation`、S14 `optimization` |
+| 領域與報告 | S15 `concrete-materials`、S16 `technical-report` |
+
+- 每份 `SKILL.md` 開頭記載編號、版本、分類、說明與對應的計算模組（`engine`）。AI 只先看到名稱與說明，需要時才載入全文。
+- Skill 不含計算程式。計算、輸入格式與測試在各自的引擎中，不另外複製到 Skill 資料夾；這與 SRS 5.4 的資料夾範例不同。
+- 設計方法 Skill 的範例、選項與試驗次數表由 `backend/tests/test_skills.py` 以實際引擎驗證。
+- `concrete-materials` 的內容是一般經驗，不是規範，**建議由熟悉混凝土的工程師審閱**。
+- 修改內容時請更新 `version`：更正文字用 PATCH，增加內容用 MINOR，改變流程用 MAJOR。
 
 ## API
 
@@ -61,6 +76,6 @@
 
 ## 尚未支援
 
-- S/N 比分析與確認試驗的建立（可讀取已有紀錄的摘要）。
-- 其餘 13 個 Skill 的獨立檔案；設計方法的要點已併入 `doe-method-selection`。
+- 確認試驗的建立（可讀取已有紀錄的摘要）。
+- Skill 的啟用、停用與發布管理，以及 `/skills` 端點。Skill 隨程式一起發布，修改後須重新建置。
 - ChatGPT 外部呼叫。

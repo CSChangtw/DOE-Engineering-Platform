@@ -37,6 +37,14 @@ def _read(row: SignalAnalysis) -> SignalRead:
 @router.post("", status_code=201)
 def create_signal_analysis(body: SignalCreate, session: SessionDep) -> SignalRead:
     """Taguchi analysis by factor level. It always uses the settings of the design."""
+    row = build_signal_analysis(body, session)
+    session.add(row)
+    session.commit()
+    return _read(row)
+
+
+def build_signal_analysis(body: SignalCreate, session: SessionDep) -> SignalAnalysis:
+    """Analyse without storing."""
     design = get_by_public_id(session, Design, body.design_id)
     rows, age_days = select_rows(session, design, body.response, body.age_days, body.exclude)
     observations = public_observations(batch_observations(design, rows, {}))
@@ -48,7 +56,7 @@ def create_signal_analysis(body: SignalCreate, session: SessionDep) -> SignalRea
         result["warnings"].append(
             f"有 {len(measured)} 個拌次登錄了實際配比；S/N 比分析以設計水準計算，沒有使用實際配比。"
         )
-    row = SignalAnalysis(
+    return SignalAnalysis(
         design_id=design.id,
         response=body.response,
         age_days=age_days,
@@ -58,9 +66,6 @@ def create_signal_analysis(body: SignalCreate, session: SessionDep) -> SignalRea
         data=observations,
         result=result,
     )
-    session.add(row)
-    session.commit()
-    return _read(row)
 
 
 @router.get("")
