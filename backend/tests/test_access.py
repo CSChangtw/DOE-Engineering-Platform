@@ -7,6 +7,7 @@ from sqlalchemy import select, text, update
 from sqlalchemy.orm import Session
 
 from app import cli
+from app.agents import master_agent
 from app.db.base import utc_now
 from app.db.session import init_db
 from app.main import app
@@ -50,7 +51,7 @@ def people(client, engine, project):
 
 
 @pytest.fixture
-def records(client, project):
+def records(client, project, monkeypatch):
     """One of everything, each with ID number 1."""
     for name in "ab":
         ok(client.post(f"projects/{project}/factors", json={"name": name, "low": 0, "high": 1}), 201)
@@ -83,6 +84,12 @@ def records(client, project):
     ok(client.post("projects/PRJ-0001/constraints", json=limit), 201)
     report = {"design_id": "DSN-0001"}
     ok(client.post("reports", json=report), 201)
+    # Nothing is sent to the AI service.
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test")
+    monkeypatch.setenv("AGENT_MODEL", "test")
+    monkeypatch.setattr(master_agent, "start", lambda session, task: None)
+    question = {"project_id": "PRJ-0001", "message": "?"}
+    ok(client.post("agent/tasks", json=question), 202)
     mix = {"actual": {"a": 0.5, "b": 0.5}, "batch": "B9"}
     fix = {"value": 1, "reason": "r"}
     # Valid bodies, so a refusal can only come from the access check.
@@ -108,6 +115,8 @@ def records(client, project):
         ("POST", "/confirmations/{confirmation_id}/values"): measured,
         ("POST", "/confirmations/values/{value_id}/corrections"): fix,
         ("POST", "/reports"): report,
+        ("POST", "/agent/tasks"): question,
+        ("POST", "/agent/tasks/{task_id}/messages"): {"message": "?"},
         ("PUT", "/projects/{project_id}/members"): {"username": "viewer", "role": "viewer"},
         ("DELETE", "/projects/{project_id}/members/{user_id}"): None,
     }
@@ -118,9 +127,10 @@ IDS = {
     "design_id": "DSN-0001",
     "response_id": "RSP-0001", "analysis_id": "ANL-0001", "optimization_id": "OPT-0001",
     "signal_id": "SNR-0001", "confirmation_id": "CNF-0001", "value_id": "CVL-0001", "report_id": "RPT-0001", "format": "pdf", "user_id": "USR-0004",
+    "task_id": "AGT-0001", "action_id": "ACT-0001",
 }
 # Collections without a project in the path take it as a query parameter.
-QUERY = {"/designs": "project_id=PRJ-0001"} | dict.fromkeys(
+QUERY = {"/designs": "project_id=PRJ-0001", "/agent/tasks": "project_id=PRJ-0001"} | dict.fromkeys(
     ("/experiments", "/responses", "/mixes", "/analysis", "/optimization", "/confirmations",
      "/reports", "/signal-to-noise"),
     "design_id=DSN-0001",
@@ -148,7 +158,7 @@ PROJECT_ROUTES = [
     for method, path in routes()
     if path not in PUBLIC
     and not path.startswith(("/auth", "/users", "/audit", "/system"))
-    and path != "/projects"
+    and path not in ("/projects", "/agent/status")
 ]
 READS = {"/doe/recommend", "/designs/preview", "/designs/{design_id}/validate", "/analysis/{analysis_id}/surface",
          "/designs/{design_id}/worksheet/read", "/optimization/{optimization_id}/evaluate"}
@@ -192,6 +202,7 @@ def test_editors_write_but_do_not_manage(people, records):
     for method, path in PROJECT_ROUTES:
         response = call(editor, method, path, records.get((method, path)))
         manage = path.endswith("/audit") or ("/members" in path and method != "GET")
+        manage |= path.startswith("/agent/tasks/") and method != "GET"  # someone else's
         assert (response.status_code == 403) == manage, (method, path, response.text)
         assert response.status_code < 500
     assert ok(editor.get("projects"))[0]["role"] == "editor"

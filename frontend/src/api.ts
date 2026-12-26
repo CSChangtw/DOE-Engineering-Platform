@@ -30,6 +30,39 @@ export interface AuditEntry {
   details: Record<string, unknown>
 }
 
+export interface AgentStatus {
+  configured: boolean
+  model: string | null
+  tokens_this_month: number
+  monthly_limit: number
+}
+
+export interface AgentAction {
+  action_id: string
+  tool: string
+  status: 'done' | 'error' | 'pending' | 'confirmed' | 'rejected' | 'replaced' | 'failed'
+  summary: string
+  notes: string[]
+  input: Record<string, unknown>
+  result_id: string | null
+}
+
+export interface AgentTaskSummary {
+  task_id: string
+  project_id: string
+  title: string
+  status: 'running' | 'idle' | 'failed'
+  created_at: string
+  created_by: string | null
+  pending: number
+}
+
+export interface AgentTask extends AgentTaskSummary {
+  error: string | null
+  can_continue: boolean
+  entries: { source: 'user' | 'assistant'; text: string; created_at: string; actions: AgentAction[] }[]
+}
+
 export interface BackupStatus {
   configured: boolean
   healthy: boolean

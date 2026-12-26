@@ -3,6 +3,7 @@ from typing import Any
 from fastapi import APIRouter
 
 from app.api import (
+    agent,
     analysis,
     auth,
     confirmations,
@@ -35,6 +36,7 @@ router.include_router(signal.router)
 router.include_router(optimization.router)
 router.include_router(confirmations.router)
 router.include_router(reports.router)
+router.include_router(agent.router)
 router.include_router(system.router)
 
 

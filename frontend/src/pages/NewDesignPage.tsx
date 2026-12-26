@@ -54,7 +54,7 @@ export function NewDesignPage({ id }: { id: string }) {
   const mixtures = data.factors.filter((factor) => factor.type === 'mixture')
   // Components suit only mixture designs. Other factors can join them there, or use other designs.
   const method = picked ?? (mixtures.length >= 3 || (mixtures.length > 0 && mixtures.length === data.factors.length) ? 'D06' : 'D10')
-  const usable = (factor: Factor) => 
+  const usable = (factor: Factor) =>
     method === 'D06' ? mixtures.length > 0 : factor.type !== 'mixture'
   const selected = data.factors.filter((factor) => usable(factor) && !excluded.includes(factor.factor_id))
   const process = selected.filter((factor) => factor.type !== 'mixture')

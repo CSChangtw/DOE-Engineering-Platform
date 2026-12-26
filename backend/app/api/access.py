@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.doe_engine.errors import DOEError
 from app.models import (
+    AgentTask,
     Analysis,
     Confirmation,
     ConfirmationValue,
@@ -47,7 +48,7 @@ def _project_id(session: Session, row: Any) -> int:
     match row:
         case Project():
             return row.id
-        case Design() | Factor() | FactorConstraint():
+        case Design() | Factor() | FactorConstraint() | AgentTask():
             return row.project_id
         case Analysis() | SignalAnalysis() | Optimization() | Confirmation() | Report():
             return session.get(Design, row.design_id).project_id

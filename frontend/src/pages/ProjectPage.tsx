@@ -38,6 +38,12 @@ export function ProjectPage({ id }: { id: string }) {
       <h1>{project.name}</h1>
       {project.description && <p className="note">{project.description}</p>}
 
+      <p>
+        <a className="button" href={`#/projects/${id}/assistant`}>
+          詢問 AI 助理
+        </a>
+      </p>
+
       <Card title="因子" note="刪除因子不影響已建立的設計；要修改時請刪除後重新新增。">
         {factors.length > 0 && (
           <ul className="list">

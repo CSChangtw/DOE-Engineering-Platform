@@ -2,15 +2,17 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
+from app.agents.master_agent import recover_interrupted
 from app.api.errors import install_error_handlers
 from app.api.routes import router
-from app.db.session import init_db
+from app.db.session import engine, init_db
 from app.schemas.error import ErrorResponse
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     init_db()
+    recover_interrupted(engine)
     yield
 
 
