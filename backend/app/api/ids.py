@@ -18,6 +18,7 @@ from app.models import (
     Project,
     Report,
     ResponseValue,
+    SignalAnalysis,
     User,
 )
 
@@ -28,6 +29,7 @@ _PREFIXES = {
     Experiment: "EXP",
     ResponseValue: "RSP",
     Analysis: "ANL",
+    SignalAnalysis: "SNR",
     Optimization: "OPT",
     BatchMix: "MIX",
     Confirmation: "CNF",

@@ -50,7 +50,7 @@ export interface Project {
 
 export interface FactorSpec {
   name: string
-  type: 'continuous' | 'categorical'
+  type: 'continuous' | 'categorical' | 'mixture'
   unit?: string | null
   low?: number | null
   high?: number | null
@@ -73,6 +73,11 @@ export interface Run {
   actual: Record<string, Setting>
 }
 
+export interface Catalog {
+  fractions: { factors: number; fraction: number; runs: number; resolution: number }[]
+  arrays: { name: string; runs: number; column_levels: number[] }[]
+}
+
 export interface ModelDiagnostics {
   residual_df: number
   lack_of_fit_df: number
@@ -83,7 +88,19 @@ export interface DesignPreview {
   design_size: number
   random_seed: number | null
   warnings: string[]
-  details: { diagnostics?: ModelDiagnostics }
+  details: {
+    diagnostics?: ModelDiagnostics
+    /** D02 */
+    resolution?: number
+    generators?: string[]
+    alias_chains?: string[][]
+    /** D03 */
+    array?: string
+    columns?: Record<string, number>
+    /** D06 */
+    mixture?: { total: number }
+    model?: string
+  }
   design_matrix: Run[]
 }
 
@@ -166,7 +183,7 @@ export interface TestResult {
 
 export interface Analysis extends AnalysisSummary {
   request: {
-    model: { type: string; include_interactions: boolean }
+    model: { type: string; include_interactions: boolean; interactions?: [string, string][] | null }
     exclude: { response_id: string; reason: string }[]
   }
   trace: { packages: Record<string, string>; input_data_hash: string; analysis_version: string }
@@ -220,6 +237,7 @@ export interface Analysis extends AnalysisSummary {
     coding: Record<string, { center: number; unit: number }>
     /** Absent in analyses made before actual proportions could be recorded. */
     measured_batches?: number
+    mixture?: { total: number }
     warnings: string[]
   }
 }
@@ -228,6 +246,7 @@ export interface Surface {
   x: number[]
   y: number[]
   fixed: Record<string, Setting>
+  balance: string | null
   predicted: (number | null)[][]
 }
 
@@ -301,6 +320,43 @@ export interface Mix {
 }
 
 export type ConfirmationStatus = 'pending' | 'confirmed' | 'not_confirmed'
+
+export type SignalGoal = 'larger' | 'smaller' | 'nominal'
+
+export interface SignalSummary {
+  signal_id: string
+  design_id: string
+  response: string
+  age_days: number
+  goal: SignalGoal
+  created_at: string
+  created_by: string | null
+}
+
+export interface SignalAnalysis extends SignalSummary {
+  request: { exclude: { response_id: string; reason: string }[] }
+  trace: { input_data_hash: string; analysis_version: string }
+  result: {
+    replication: 'batch' | 'specimen' | 'none'
+    runs: {
+      settings: Record<string, Setting>
+      values: number[]
+      mean: number
+      std: number | null
+      signal_to_noise: number
+    }[]
+    factors: {
+      name: string
+      levels: { level: Setting; signal_to_noise: number; mean: number }[]
+      delta: number
+      rank: number
+      best: Setting
+    }[]
+    anova: (AnovaRow & { contribution: number | null })[]
+    optimum: { settings: Record<string, Setting>; signal_to_noise: number; mean: number; tested: boolean }
+    warnings: string[]
+  }
+}
 
 export interface Report {
   report_id: string

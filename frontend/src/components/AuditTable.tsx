@@ -23,6 +23,7 @@ const OBJECTS: Record<string, string> = {
   responses: '試驗數據',
   batch_mixes: '實際配比',
   analyses: '分析',
+  signal_analyses: 'S/N 比分析',
   optimization_results: '最佳化',
   confirmations: '確認試驗',
   confirmation_mixes: '確認試驗的實際配比',

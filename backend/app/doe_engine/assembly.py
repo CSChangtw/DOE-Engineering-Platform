@@ -10,7 +10,7 @@ from app.doe_engine.base import DesignRequest, DesignResult
 from app.doe_engine.errors import DOEError
 from app.doe_engine.options import get_choice, get_int
 
-ENGINE_VERSION = "1.0.0"
+ENGINE_VERSION = "1.1.0"
 MAX_SEED = 2**32 - 1
 
 

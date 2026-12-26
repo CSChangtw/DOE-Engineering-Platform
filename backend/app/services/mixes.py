@@ -10,6 +10,8 @@ from app.models import Batch, BatchMix, Design, DesignRun, Experiment
 
 # Farther than this from the plan (in coded units) is more likely a typing error.
 LARGE_DEVIATION = 0.5
+# Rounding allowed in the sum of recorded components, relative to the total.
+MIX_TOLERANCE = 0.005
 
 
 def design_coding(runs: list[DesignRun], name: str) -> dict[str, float]:
@@ -29,11 +31,35 @@ def continuous_coding(design: Design) -> dict[str, dict[str, float]]:
     }
 
 
-def check_factors(actual: dict[str, float], coding: dict[str, Any], where: str) -> None:
+def mixture_total(design: Design) -> float | None:
+    """What the components of a mixture design add up to; None for other designs."""
+    return design.details["mixture"]["total"] if "mixture" in design.details else None
+
+
+def to_total(actual: dict[str, float], total: float | None) -> dict[str, float]:
+    """Scale a mix to the design's total: only proportions matter. Others stay as they are."""
+    if total is None or abs(sum(actual.values()) - total) <= 1e-9 * total:
+        return actual
+    scale = total / sum(actual.values())
+    return {name: value * scale for name, value in actual.items()}
+
+
+def check_factors(
+    actual: dict[str, float], coding: dict[str, Any], where: str, total: float | None = None
+) -> None:
     if set(actual) != set(coding):
         raise DOEError(
             "DOE_INVALID_INPUT", "請提供每個連續因子的實際值。", batch=where, factors=list(coding)
         )
+    if total is not None:
+        added = sum(actual.values())
+        if min(actual.values()) < 0 or abs(added - total) > MIX_TOLERANCE * total:
+            raise DOEError(
+                "DOE_INVALID_INPUT",
+                f"{where}的成分合計為 {added:g}，與配方總量 {total:g} 不符；"
+                "請換算成相同的總量，且不可有負值。",
+                batch=where, sum=added, total=total,
+            )
 
 
 def deviation_warnings(

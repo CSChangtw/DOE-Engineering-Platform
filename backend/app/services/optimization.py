@@ -12,9 +12,10 @@ from app.optimization.desirability import Goal, overall
 from app.optimization.formula import parse_formula
 from app.optimization.search import Problem, best_point, pareto_front
 from app.schemas.optimization import Criterion, FactorLimit
+from app.services.mixes import to_total
 from app.services.prediction import FittedModel
 
-OPTIMIZATION_VERSION = "1.0.0"
+OPTIMIZATION_VERSION = "1.1.0"
 MAX_COMBINATIONS = 200
 
 
@@ -43,7 +44,7 @@ class DesignOptimizer:
         """`analyses` maps public IDs to analyses of one design; at least one is needed."""
         self.models = {key: FittedModel(analysis) for key, analysis in analyses.items()}
         first = next(iter(self.models.values()))
-        self.names, self.coding = first.names, first.coding
+        self.names, self.coding, self.total = first.names, first.coding, first.total
         self.continuous = [name for name in self.names if name in self.coding]
         # Every model must cover the region, in case some runs lack one of the responses.
         self.bounds = {
@@ -178,6 +179,7 @@ class DesignOptimizer:
 
     def points(self, rows: list[dict[str, float]]) -> np.ndarray:
         """Coded points of measured settings, which may lie outside the tested range."""
+        rows = [to_total(row, self.total) for row in rows]
         return np.array(
             [
                 [(row[n] - self.coding[n]["center"]) / self.coding[n]["unit"]
@@ -191,6 +193,8 @@ class DesignOptimizer:
         slack = 0.05
         low, high = (np.array([self.bounds[n][i] for n in self.continuous]) for i in (0, 1))
         within = ((points >= low - slack) & (points <= high + slack)).all(axis=1)
+        if self.total is not None:
+            return within
         return within & (np.sqrt((points**2).sum(axis=1)) <= np.sqrt(self.reach) + slack)
 
     def _code(self, name: str, value: float) -> float:
@@ -216,6 +220,14 @@ class DesignOptimizer:
                 raise DOEError(
                     "DOE_INVALID_INPUT", "類別因子沒有此水準。", factor=name,
                     levels=self.levels[name],
+                )
+        if self.total is not None:
+            added = sum(settings.values())
+            if abs(added - self.total) > 1e-6 * self.total:
+                raise DOEError(
+                    "DOE_INVALID_INPUT",
+                    f"成分合計為 {added:.6g}，必須等於配方總量 {self.total:g}。",
+                    sum=added, total=self.total,
                 )
         point = np.array([self._code(name, settings[name]) for name in self.continuous])
         if (point**2).sum() > self.reach * (1 + 1e-6):
@@ -257,8 +269,15 @@ class DesignOptimizer:
                 "DOE_INVALID_INPUT", "類別因子的組合數不在支援範圍。",
                 count=len(combinations), limit=MAX_COMBINATIONS,
             )
+        mixture = self.total is not None
+        if mixture and not sum(low) - 1e-9 <= 1 <= sum(high) + 1e-9:
+            raise DOEError(
+                "DOE_INFEASIBLE_DESIGN", "限制後的成分範圍無法湊成配方總量，請放寬範圍。",
+                total=self.total,
+            )
         return Problem(
-            self.goals, self.values, np.array(low), np.array(high), self.reach, combinations
+            self.goals, self.values, np.array(low), np.array(high), self.reach, combinations,
+            mixture,
         )
 
     # --- Optimization ---

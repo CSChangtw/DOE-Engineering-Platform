@@ -22,6 +22,7 @@ class Problem:
 
     evaluate(points, combination) returns one column per goal. Points farther from the
     center than `reach` (squared coded distance) are extrapolation and not allowed.
+    In a `mixture` the coordinates of a point must sum to one.
     """
 
     goals: list[Goal]
@@ -30,6 +31,22 @@ class Problem:
     high: np.ndarray
     reach: float
     combinations: list[Any]
+    mixture: bool = False
+
+    def repair(self, points: np.ndarray) -> np.ndarray:
+        """Bring points into the box and, for a mixture, onto the plane where they sum to one.
+
+        Each component moves in proportion to the room it has left. Feasible points stay put,
+        so every feasible mix can be reached.
+        """
+        points = np.clip(points, self.low, self.high)
+        if not self.mixture:
+            return points
+        excess = points.sum(axis=1, keepdims=True) - 1
+        room = np.where(excess > 0, points - self.low, self.high - points)
+        available = room.sum(axis=1, keepdims=True)
+        share = np.divide(excess, available, out=np.zeros_like(excess), where=available > 0)
+        return np.clip(points - share * room, self.low, self.high)
 
     def violation(self, points: np.ndarray, values: np.ndarray) -> np.ndarray:
         distance = (points**2).sum(axis=1)
@@ -63,7 +80,7 @@ class Problem:
 def _screen(problem: Problem, seed: int) -> np.ndarray:
     dimensions = len(problem.low)
     sample = qmc.Sobol(dimensions, seed=seed).random(SCREEN_POINTS)
-    return problem.low + sample * (problem.high - problem.low)
+    return problem.repair(problem.low + sample * (problem.high - problem.low))
 
 
 def best_point(problem: Problem, seed: int) -> tuple[np.ndarray, Any, float]:
@@ -82,7 +99,7 @@ def best_point(problem: Problem, seed: int) -> tuple[np.ndarray, Any, float]:
             columns = np.atleast_2d(free_values.T)
             full = np.tile(problem.low, (len(columns), 1))
             full[:, free] = columns
-            return problem.score(full, combination)
+            return problem.score(problem.repair(full), combination)
 
         scores = problem.score(points, combination)
         start = points[int(scores.argmin())]
@@ -99,6 +116,7 @@ def best_point(problem: Problem, seed: int) -> tuple[np.ndarray, Any, float]:
             choice = polished.x if polished.fun < found.fun else found.x
             start = problem.low.copy()
             start[free] = choice
+            start = problem.repair(start[None])[0]
         value = float(problem.score(start[None], combination)[0])
         if value < best[0]:
             best = (value, start, combination)
@@ -171,14 +189,12 @@ def pareto_front(
     for step in np.geomspace(0.15, 0.003, 14):
         repeats = max(1, 1200 // max(len(points), 1))
         moved = np.repeat(points, repeats, axis=0)
-        moved = np.clip(
-            moved + rng.normal(size=moved.shape) * step * width, problem.low, problem.high
-        )
+        moved = problem.repair(moved + rng.normal(size=moved.shape) * step * width)
         # Pull points that left the tested region back to its edge.
         distance = (moved**2).sum(axis=1)
         moved *= np.sqrt(np.minimum(1, problem.reach / np.maximum(distance, 1e-12)))[:, None]
         points, labels, losses = keep_best(
-            np.vstack([points, np.clip(moved, problem.low, problem.high)]),
+            np.vstack([points, problem.repair(moved)]),
             np.concatenate([labels, np.repeat(labels, repeats)]),
         )
     chosen = _spread(losses, FRONT_SIZE)

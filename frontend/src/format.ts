@@ -1,4 +1,4 @@
-import type { ConfirmationStatus, FactorSpec, GoalKind } from './api'
+import type { ConfirmationStatus, FactorSpec, GoalKind, SignalGoal } from './api'
 
 export function num(value: number | null | undefined, digits = 4): string {
   if (value === null || value === undefined) return '—'
@@ -18,6 +18,9 @@ export const date = (iso: string) =>
 
 export const METHOD_NAMES: Record<string, string> = {
   D01: '全因子設計',
+  D02: '部分因子設計',
+  D03: '田口式設計',
+  D06: '配方設計',
   D09: 'Box-Behnken 設計',
   D10: '中央合成設計',
 }
@@ -27,7 +30,24 @@ export const POINT_TYPES: Record<string, string> = {
   axial: '軸點',
   center: '中心點',
   edge: '邊點',
+  vertex: '頂點',
+  blend: '混合點',
 }
+
+export const MODELS: Record<string, string> = {
+  linear: '一次',
+  quadratic: '二次',
+  special_cubic: '特殊三次',
+}
+
+export const SIGNAL_GOALS: Record<SignalGoal, string> = {
+  larger: '望大（越高越好）',
+  smaller: '望小（越低越好）',
+  nominal: '望目（接近目標且穩定）',
+}
+
+export const roman = (value: number) =>
+  ({ 3: 'III', 4: 'IV', 5: 'V', 6: 'VI', 7: 'VII', 8: 'VIII', 9: 'IX', 10: 'X' })[value] ?? String(value)
 
 export const GOALS: Record<GoalKind, string> = {
   maximize: '越高越好',

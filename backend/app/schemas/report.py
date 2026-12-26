@@ -18,6 +18,9 @@ class ReportCreate(RequestModel):
     analysis_ids: list[str] | None = Field(
         default=None, max_length=20, description="省略時為各量測項目最新的分析"
     )
+    signal_ids: list[str] | None = Field(
+        default=None, max_length=20, description="省略時為各量測項目最新的 S/N 比分析"
+    )
     optimization_ids: list[str] | None = Field(
         default=None, max_length=10, description="省略時為最新的最佳化；所用的分析會自動納入"
     )
@@ -39,6 +42,7 @@ class ReportRead(BaseModel):
     created_at: datetime
     created_by: str | None
     analysis_ids: list[str]
+    signal_ids: list[str] = Field(default_factory=list)
     optimization_ids: list[str]
     confirmation_ids: list[str]
     files: list[ReportFileRead]

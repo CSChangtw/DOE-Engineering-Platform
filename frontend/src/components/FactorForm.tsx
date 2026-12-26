@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ApiError, post } from '../api'
+import { ApiError, post, type FactorSpec } from '../api'
 import { parseNumber } from '../format'
 import { useAction } from '../hooks'
 import { ErrorBox, Field } from './ui'
@@ -13,7 +13,7 @@ function number(label: string, text: string): number | null {
 }
 
 export function FactorForm({ projectId, onAdded }: { projectId: string; onAdded: () => void }) {
-  const [type, setType] = useState<'continuous' | 'categorical'>('continuous')
+  const [type, setType] = useState<FactorSpec['type']>('continuous')
   const [values, setValues] = useState(EMPTY)
   const add = useAction()
   const input = (key: keyof typeof EMPTY, placeholder = '', numeric = false) => (
@@ -31,7 +31,9 @@ export function FactorForm({ projectId, onAdded }: { projectId: string; onAdded:
     const body =
       type === 'categorical'
         ? { ...common, levels: parts }
-        : {
+        : type === 'mixture'
+          ? { ...common, low: number('最少用量', values.low), high: number('最多用量', values.high) }
+          : {
             ...common,
             low: number('低水準', values.low),
             high: number('高水準', values.high),
@@ -57,6 +59,7 @@ export function FactorForm({ projectId, onAdded }: { projectId: string; onAdded:
           <select value={type} onChange={(event) => setType(event.target.value as typeof type)}>
             <option value="continuous">連續（數值）</option>
             <option value="categorical">類別（文字）</option>
+            <option value="mixture">配方成分（合計固定）</option>
           </select>
         </Field>
         <Field label="單位（選填）">{input('unit', '例：kg/m³')}</Field>
@@ -64,13 +67,20 @@ export function FactorForm({ projectId, onAdded }: { projectId: string; onAdded:
           <>
             <Field label="低水準">{input('low', '0.35', true)}</Field>
             <Field label="高水準">{input('high', '0.50', true)}</Field>
-            <Field label="各水準（選填）" hint="全因子需要三個以上水準時填寫，以逗號分隔">
+            <Field label="各水準（選填）" hint="全因子或田口設計需要三個以上水準時填寫，以逗號分隔">
               {input('levels', '0.35, 0.40, 0.45')}
             </Field>
             <Field label="可行下限（選填）" hint="材料或施工的實際界限">
               {input('limit_min', '', true)}
             </Field>
             <Field label="可行上限（選填）">{input('limit_max', '', true)}</Field>
+          </>
+        ) : type === 'mixture' ? (
+          <>
+            <Field label="最少用量" hint="比例或重量皆可，各成分用同一單位">
+              {input('low', '0.2', true)}
+            </Field>
+            <Field label="最多用量">{input('high', '0.6', true)}</Field>
           </>
         ) : (
           <Field label="各水準" hint="以逗號分隔">

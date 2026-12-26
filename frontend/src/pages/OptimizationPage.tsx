@@ -79,14 +79,22 @@ function CriteriaTable({ solution, batches }: { solution: Solution; batches: num
 /** Predict at settings that can really be batched, e.g. the solution rounded. */
 function TryCard({ optimization, design }: { optimization: Optimization; design: Design }) {
   const { solution, request } = optimization
-  const [settings, setSettings] = useState<Record<string, string>>(() =>
-    Object.fromEntries(
+  const total = design.details.mixture?.total
+  const [settings, setSettings] = useState<Record<string, string>>(() => {
+    const rounded = Object.fromEntries(
       Object.entries(solution.settings).map(([name, value]) => [
         name,
         typeof value === 'number' ? String(Number(value.toPrecision(3))) : value,
       ]),
-    ),
-  )
+    )
+    if (total !== undefined) {
+      // Rounding must not change the total: the largest component makes up the difference.
+      const names = Object.keys(rounded).sort((a, b) => Number(rounded[b]) - Number(rounded[a]))
+      const others = names.slice(1).reduce((sum, name) => sum + Number(rounded[name]), 0)
+      rounded[names[0]] = String(Number((total - others).toPrecision(10)))
+    }
+    return rounded
+  })
   const [result, setResult] = useState<Solution>()
   const action = useAction()
 
@@ -102,7 +110,9 @@ function TryCard({ optimization, design }: { optimization: Optimization; design:
   }
 
   return (
-    <Card title="試算其他配比" note="把建議值調整成實際可配料的數字，確認仍符合要求後再做確認試驗。">
+    <Card title="試算其他配比" note={`把建議值調整成實際可配料的數字，確認仍符合要求後再做確認試驗。${
+        total === undefined ? '' : `各成分合計必須是 ${total}。`
+      }`}>
       <form
         onSubmit={(event) => {
           event.preventDefault()

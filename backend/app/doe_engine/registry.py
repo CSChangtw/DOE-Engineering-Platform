@@ -2,7 +2,10 @@ from app.doe_engine.base import DesignEngine, DesignRequest, DesignResult
 from app.doe_engine.box_behnken import BoxBehnkenEngine
 from app.doe_engine.central_composite import CentralCompositeEngine
 from app.doe_engine.errors import DOEError
+from app.doe_engine.fractional_factorial import FractionalFactorialEngine
 from app.doe_engine.full_factorial import FullFactorialEngine
+from app.doe_engine.mixture import MixtureEngine
+from app.doe_engine.taguchi import TaguchiEngine
 
 METHODS = {
     "D01": "full_factorial",
@@ -19,7 +22,14 @@ METHODS = {
 
 ENGINES: dict[str, DesignEngine] = {
     engine.method_id: engine
-    for engine in (FullFactorialEngine(), BoxBehnkenEngine(), CentralCompositeEngine())
+    for engine in (
+        FullFactorialEngine(),
+        FractionalFactorialEngine(),
+        TaguchiEngine(),
+        MixtureEngine(),
+        BoxBehnkenEngine(),
+        CentralCompositeEngine(),
+    )
 }
 
 # Method names used by the SRS API examples.

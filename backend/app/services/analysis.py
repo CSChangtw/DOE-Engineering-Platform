@@ -9,12 +9,13 @@ from typing import Any
 
 from app.doe_engine.errors import DOEError
 from app.models import BatchMix, Design
-from app.services.mixes import continuous_coding
+from app.schemas.analysis import ModelSpec
+from app.services.mixes import continuous_coding, mixture_total, to_total
 from app.services.responses import ResponseContext
 from app.statistics.descriptive import describe
 from app.statistics.regression import FactorData, fit_model
 
-ANALYSIS_VERSION = "1.2.0"
+ANALYSIS_VERSION = "1.3.0"
 
 
 def batch_observations(
@@ -24,7 +25,7 @@ def batch_observations(
 
     Batches with a recorded mix get its actual settings, and keep the design's as `planned`.
     """
-    coding = continuous_coding(design)
+    coding, total = continuous_coding(design), mixture_total(design)
     batches: dict[int, dict[str, Any]] = {}
     for row in rows:
         batch = batches.setdefault(
@@ -49,7 +50,7 @@ def batch_observations(
         values = [specimen["value"] for specimen in batch["specimens"]]
         batch["mean"] = sum(values) / len(values)
     for key in batches.keys() & mixes.keys():
-        batch, actual = batches[key], mixes[key].actual
+        batch, actual = batches[key], to_total(mixes[key].actual, total)
         batch["planned"] = {"actual": batch["actual"], "coded": batch["coded"]}
         batch["mix_id"] = mixes[key].id
         batch["coded"] = {
@@ -63,10 +64,44 @@ def batch_observations(
     return list(batches.values())
 
 
+def _model_options(design: Design, model: ModelSpec) -> dict[str, Any]:
+    if mixture_total(design) is not None:
+        if not model.include_interactions or model.interactions is not None:
+            raise DOEError(
+                "DOE_MODEL_INVALID", "配方模型的混合項由模型階數決定，不可另外指定交互作用。"
+            )
+        return {"mixture": model.type}
+    if model.type == "special_cubic":
+        raise DOEError("DOE_MODEL_INVALID", "特殊三次模型只適用於配方設計。")
+    if model.interactions is not None and not model.include_interactions:
+        raise DOEError("DOE_MODEL_INVALID", "不含交互作用時，不可另外指定交互作用。")
+    return {
+        "quadratic": model.type == "quadratic",
+        "interactions": model.include_interactions
+        if model.interactions is None
+        else model.interactions,
+    }
+
+
+def _alias_warnings(design: Design, terms: list[str]) -> list[str]:
+    """What else the fitted effects of a fractional design may stand for."""
+    notes = []
+    for chain in design.details.get("alias_chains", []):
+        for term in set(chain) & set(terms):
+            others = [effect for effect in chain if effect != term]
+            if others:
+                notes.append((terms.index(term), f"{term} 與 {'、'.join(others)}"))
+    if not notes:
+        return []
+    listed = "；".join(note for _, note in sorted(notes))
+    return [f"部分因子設計無法分辨互相混淆的效應，係數是它們的總和：{listed}。"]
+
+
 def analyse(
-    design: Design, observations: list[dict[str, Any]], *, quadratic: bool, interactions: bool
+    design: Design, observations: list[dict[str, Any]], model: ModelSpec
 ) -> dict[str, Any]:
-    coding = continuous_coding(design)
+    coding, total = continuous_coding(design), mixture_total(design)
+    options = _model_options(design, model)
 
     def fit(settings: list[dict[str, Any]]) -> dict[str, Any]:
         factors = [
@@ -80,8 +115,7 @@ def analyse(
             [row["mean"] for row in observations],
             [json.dumps(row["actual"], sort_keys=True) for row in settings],
             [row["block"] for row in observations],
-            quadratic=quadratic,
-            interactions=interactions,
+            **options,
         )
 
     measured = sum("planned" in row for row in observations)
@@ -104,6 +138,9 @@ def analyse(
         [[specimen["value"] for specimen in row["specimens"]] for row in observations]
     )
     result["coding"] = coding
+    if total is not None:
+        result["mixture"] = {"total": total}
+    result["warnings"] += _alias_warnings(design, result["terms"])
 
     present = {row["run_order"] for row in observations}
     missing = [run.run_order for run in design.runs if run.run_order not in present]

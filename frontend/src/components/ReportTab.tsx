@@ -8,13 +8,15 @@ import {
   type Design,
   type OptimizationSummary,
   type Report,
+  type SignalSummary,
 } from '../api'
-import { age, by, CONFIRMATION_STATUS, date } from '../format'
+import { age, by, CONFIRMATION_STATUS, date, SIGNAL_GOALS } from '../format'
 import { useAction, useLoad } from '../hooks'
 import { Card, ErrorBox, Field, Loading } from './ui'
 
 interface Records {
   analyses: AnalysisSummary[]
+  signals: SignalSummary[]
   optimizations: OptimizationSummary[]
   confirmations: ConfirmationSummary[]
 }
@@ -22,13 +24,14 @@ interface Records {
 export function ReportTab({ design }: { design: Design }) {
   const id = design.design_id
   const loaded = useLoad(id, async () => {
-    const [analyses, optimizations, confirmations, reports] = await Promise.all([
+    const [analyses, signals, optimizations, confirmations, reports] = await Promise.all([
       getAll<AnalysisSummary>(`analysis?design_id=${id}`),
+      getAll<SignalSummary>(`signal-to-noise?design_id=${id}`),
       getAll<OptimizationSummary>(`optimization?design_id=${id}`),
       getAll<ConfirmationSummary>(`confirmations?design_id=${id}`),
       getAll<Report>(`reports?design_id=${id}`),
     ])
-    return { analyses, optimizations, confirmations, reports: reports.reverse() }
+    return { analyses, signals, optimizations, confirmations, reports: reports.reverse() }
   })
   if (!loaded.data) return <Loading error={loaded.error} />
   const { reports } = loaded.data
@@ -72,11 +75,13 @@ export function ReportTab({ design }: { design: Design }) {
 }
 
 /** The newest analysis of each response, the newest optimization and its confirmations. */
-function defaults({ analyses, optimizations, confirmations }: Records): Set<string> {
+function defaults({ analyses, signals, optimizations, confirmations }: Records): Set<string> {
   const newest = new Map(analyses.map((item) => [`${item.response}\n${item.age_days}`, item.analysis_id]))
+  const signal = new Map(signals.map((item) => [`${item.response}\n${item.age_days}`, item.signal_id]))
   const last = optimizations.at(-1)?.optimization_id
   return new Set([
     ...newest.values(),
+    ...signal.values(),
     ...(last ? [last] : []),
     ...confirmations.filter((item) => item.optimization_id === last).map((item) => item.confirmation_id),
   ])
@@ -101,6 +106,14 @@ function ReportForm(props: { designId: string; records: Records; reload: () => P
       })),
     },
     {
+      label: 'S/N 比分析',
+      items: records.signals.map((item) => ({
+        id: item.signal_id,
+        text: `${item.response}（${age(item.age_days)}）${SIGNAL_GOALS[item.goal]}`,
+        at: item.created_at,
+      })),
+    },
+    {
       label: '最佳化',
       items: records.optimizations.map((item) => ({
         id: item.optimization_id,
@@ -117,7 +130,7 @@ function ReportForm(props: { designId: string; records: Records; reload: () => P
       })),
     },
   ]
-  const [analysis_ids, optimization_ids, confirmation_ids] = groups.map((group) =>
+  const [analysis_ids, signal_ids, optimization_ids, confirmation_ids] = groups.map((group) =>
     group.items.map((item) => item.id).filter((id) => chosen.has(id)),
   )
   const toggle = (id: string, on: boolean) => {
@@ -143,6 +156,7 @@ function ReportForm(props: { designId: string; records: Records; reload: () => P
               organization: organization.trim() || null,
               notes: notes.trim() || null,
               analysis_ids,
+              signal_ids,
               optimization_ids,
               confirmation_ids,
             })

@@ -20,6 +20,7 @@ from app.models import (
     Project,
     Report,
     ReportFile,
+    SignalAnalysis,
     User,
 )
 from app.reporting.content import STATUS, Measurement, ReportData, age
@@ -121,12 +122,21 @@ def create_report(body: ReportCreate, session: SessionDep) -> ReportRead:
     }
     analyses = {k: row for k, row in every_analysis.items() if k in analyses or k in needed}
 
+    every_signal = _all(session, SignalAnalysis, design)
+    latest = {(row.response, row.age_days): key for key, row in every_signal.items()}
+    signals = _choose(every_signal, body.signal_ids, list(latest.values()))
+
     reads = {key: confirmation_read(session, row) for key, row in every_confirmation.items()}
     # Readers should know what was left out, above all tests that failed.
     omitted = [
         f"另有「{row.response}（{age(row.age_days)}）」的分析 {key} 未納入本報告。"
         for key, row in every_analysis.items()
         if key not in analyses
+    ]
+    omitted += [
+        f"另有「{row.response}（{age(row.age_days)}）」的 S/N 比分析 {key} 未納入本報告。"
+        for key, row in every_signal.items()
+        if key not in signals
     ]
     omitted += [
         f"另有最佳化 {key} 未納入本報告。"
@@ -158,10 +168,13 @@ def create_report(body: ReportCreate, session: SessionDep) -> ReportRead:
             measurements=_measurements(session, design),
             mixes=list_mixes(body.design_id, session, include_superseded=True),
             analyses=analyses,
+            signals=signals,
             optimizations=[optimization_read(row) for row in optimizations.values()],
             confirmations=[reads[key] for key in confirmations],
             outdated={
-                key: notes for key, notes in outdated_notes(session, design, analyses).items()
+                key: notes for key, notes in outdated_notes(
+                    session, design, analyses | signals
+                ).items()
                 if notes
             },
             omitted=omitted,
@@ -174,6 +187,7 @@ def create_report(body: ReportCreate, session: SessionDep) -> ReportRead:
         title=title,
         contents={
             "analysis_ids": list(analyses),
+            "signal_ids": list(signals),
             "optimization_ids": list(optimizations),
             "confirmation_ids": list(confirmations),
         },

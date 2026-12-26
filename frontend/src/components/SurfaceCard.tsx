@@ -13,11 +13,15 @@ export function SurfaceCard({ analysis, design }: { analysis: Analysis; design: 
   const continuous = names.filter((name) => name in analysis.result.coding)
   const [axes, setAxes] = useState({ x: continuous[0], y: continuous[1] })
   const [fixed, setFixed] = useState<Record<string, Setting>>({})
-  const others = names.filter((name) => name !== axes.x && name !== axes.y)
+  const mixture = analysis.result.mixture
+  const rest = names.filter((name) => name !== axes.x && name !== axes.y)
+  const [chosen, setBalance] = useState(rest[0])
+  const balance = mixture ? (rest.includes(chosen) ? chosen : rest[0]) : undefined
+  const others = rest.filter((name) => name !== balance)
   const settings = Object.fromEntries(
     others.filter((name) => name in fixed).map((name) => [name, fixed[name]]),
   )
-  const body = { ...axes, fixed: settings }
+  const body = { ...axes, fixed: settings, ...(balance && { balance }) }
   const surface = useLoad(JSON.stringify(body), () =>
     post<Surface>(`analysis/${analysis.analysis_id}/surface`, body),
   )
@@ -75,20 +79,32 @@ export function SurfaceCard({ analysis, design }: { analysis: Analysis; design: 
       .map((run) => run.actual[name] as number)
       .filter((value) => value >= low && value <= high)
     const center = Number(analysis.result.coding[name].center.toPrecision(12))
-    return [...new Set([...values, center])].sort((a, b) => a - b)
+    return [...new Set(mixture ? values : [...values, center])].sort((a, b) => a - b)
   }
 
   return (
     <Card
       title={`反應曲面：${label}`}
-      note="顏色越深，模型預測值越高。空白處離試驗點太遠，不提供預測。這是模型預測值，不是實測值，採用前請做確認試驗。"
+      note={`顏色越深，模型預測值越高。${
+        balance ? `其餘用量由${balance}補足總量，空白處是不可行的配方。` : '空白處離試驗點太遠，不提供預測。'
+      }這是模型預測值，不是實測值，採用前請做確認試驗。`}
     >
       <div className="form">
         <Field label="橫軸">{axisSelect('x', 'y')}</Field>
         <Field label="縱軸">{axisSelect('y', 'x')}</Field>
+        {balance && rest.length > 1 && (
+          <Field label="補足總量的成分">
+            <select value={balance} onChange={(event) => setBalance(event.target.value)}>
+              {rest.map((name) => (
+                <option key={name}>{name}</option>
+              ))}
+            </select>
+          </Field>
+        )}
         {others.map((name) => {
-          const choices = options(name)
           const value = fixed[name] ?? surface.data?.fixed[name]
+          const choices = options(name)
+          if (mixture && typeof value === 'number' && !choices.includes(value)) choices.unshift(value)
           const index = choices.findIndex((choice) =>
             typeof choice === 'number' && typeof value === 'number'
               ? Math.abs(choice - value) < 1e-9 * Math.max(1, Math.abs(choice))

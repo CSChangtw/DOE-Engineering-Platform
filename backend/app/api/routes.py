@@ -1,3 +1,5 @@
+from typing import Any
+
 from fastapi import APIRouter
 
 from app.api import (
@@ -11,10 +13,13 @@ from app.api import (
     projects,
     reports,
     responses,
+    signal,
     system,
     users,
 )
+from app.doe_engine.fractional_factorial import list_fractions
 from app.doe_engine.registry import list_methods
+from app.doe_engine.taguchi import list_arrays
 
 router = APIRouter()
 router.include_router(auth.router)
@@ -25,6 +30,7 @@ router.include_router(experiments.router)
 router.include_router(responses.router)
 router.include_router(mixes.router)
 router.include_router(analysis.router)
+router.include_router(signal.router)
 router.include_router(optimization.router)
 router.include_router(confirmations.router)
 router.include_router(reports.router)
@@ -50,3 +56,9 @@ def capabilities():
 @router.get("/doe/methods", tags=["designs"])
 def doe_methods() -> list[dict[str, str]]:
     return list_methods()
+
+
+@router.get("/doe/catalog", tags=["designs"])
+def doe_catalog() -> dict[str, list[dict[str, Any]]]:
+    """The fractional designs and orthogonal arrays to choose from."""
+    return {"fractions": list_fractions(), "arrays": list_arrays()}

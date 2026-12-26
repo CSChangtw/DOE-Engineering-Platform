@@ -6,7 +6,7 @@ import { by, date, METHOD_NAMES } from '../format'
 import { useAction, useLoad } from '../hooks'
 
 export function describeFactor(factor: Factor): string {
-  const parts = []
+  const parts = factor.type === 'mixture' ? ['配方成分'] : []
   if (factor.low != null) parts.push(`${factor.low} 至 ${factor.high}`)
   if (factor.levels) parts.push(`水準：${factor.levels.join('、')}`)
   if (factor.limit_min != null) parts.push(`可行下限 ${factor.limit_min}`)

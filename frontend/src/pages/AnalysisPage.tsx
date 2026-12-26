@@ -2,7 +2,7 @@ import { get, type Analysis, type AnovaRow, type Design, type TestResult } from 
 import { DiagnosticCharts, EffectsChart } from '../components/AnalysisCharts'
 import { SurfaceCard } from '../components/SurfaceCard'
 import { Card, Loading, Tile, Warnings } from '../components/ui'
-import { age, by, date, num, pValue } from '../format'
+import { age, by, date, MODELS, num, pValue } from '../format'
 import { useLoad } from '../hooks'
 
 function AnovaTable({ analysis }: { analysis: Analysis }) {
@@ -164,8 +164,14 @@ export function AnalysisPage({ id }: { id: string }) {
         {analysis.response}（{age(analysis.age_days)}）
       </h1>
       <p className="note">
-        {model.type === 'quadratic' ? '二次模型' : '一次模型'}
-        {model.include_interactions ? '，含二因子交互作用' : '，不含交互作用'}
+        {MODELS[model.type]}
+        {analysis.result.mixture
+          ? ' Scheffé 配方模型'
+          : !model.include_interactions || model.interactions?.length === 0
+            ? '模型，不含交互作用'
+            : model.interactions
+              ? `模型，含交互作用 ${model.interactions.map((pair) => pair.join('×')).join('、')}`
+              : '模型，含二因子交互作用'}
         {analysis.result.measured_batches ? `；${analysis.result.measured_batches} 個拌次使用實際配比` : ''}；分析於{' '}
         {date(analysis.created_at)}
         {by(analysis.created_by)}
@@ -183,7 +189,7 @@ export function AnalysisPage({ id }: { id: string }) {
       >
         <AnovaTable analysis={analysis} />
       </Card>
-      <EffectsChart analysis={analysis} />
+      {!analysis.result.mixture && <EffectsChart analysis={analysis} />}
       {coded.length >= 2 && <SurfaceCard analysis={analysis} design={design} />}
       <Card
         title="迴歸係數"
@@ -195,6 +201,8 @@ export function AnalysisPage({ id }: { id: string }) {
                 .map((name) => `${name} = ${num(coding[name].center)} + ${num(coding[name].unit)} × 編碼值`)
                 .join('；')}
               。
+              {analysis.result.mixture &&
+                '成分的係數是其他成分都取最少用量時的預測值（可能超出該成分的上限），不單獨檢定；「×」項為正值表示混合後高於按比例平均。'}
             </>
           )
         }

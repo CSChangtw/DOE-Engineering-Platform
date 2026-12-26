@@ -1,6 +1,6 @@
 # API：專案、因子與設計
 
-基底路徑為 `/api/v1`，互動文件在 `/docs`。除 `/health`、`/capabilities`、`/doe/methods` 與登入外，都須帶登入權杖，取得方式與角色見 [ACCESS.md](ACCESS.md)。下列範例省略了 `-H "Authorization: Bearer $TOKEN"`。
+基底路徑為 `/api/v1`，互動文件在 `/docs`。除 `/health`、`/capabilities`、`/doe/methods`、`/doe/catalog` 與登入外，都須帶登入權杖，取得方式與角色見 [ACCESS.md](ACCESS.md)。下列範例省略了 `-H "Authorization: Bearer $TOKEN"`。
 
 | Method | 路徑 | 功能 |
 |---|---|---|
@@ -9,6 +9,7 @@
 | POST／GET | `/projects/{project_id}/factors` | 新增／列出因子 |
 | DELETE | `/projects/{project_id}/factors/{factor_id}` | 刪除因子，不影響既有設計 |
 | GET | `/doe/methods` | 十種方法及可用狀態 |
+| GET | `/doe/catalog` | 部分因子的規模與可用的直交表 |
 | POST | `/designs/preview` | 產生但不保存；以回傳的 `random_seed` 保存可得到相同設計 |
 | POST | `/designs` | 產生並保存設計 |
 | GET | `/designs?project_id=…` | 列出專案的設計（不含矩陣） |
@@ -32,10 +33,10 @@ curl -X POST $B/designs/DSN-0001/validate
 
 ## 規則
 
-- **因子**：連續因子給 `low`／`high`、數值 `levels`，或兩者都給（CCD、BBD 需要 `low`／`high`；全因子優先使用 `levels`）。類別因子給文字 `levels`。同一專案內名稱不可重複。
+- **因子**：連續因子給 `low`／`high`、數值 `levels`，或兩者都給（CCD、BBD 需要 `low`／`high`；全因子優先使用 `levels`）。類別因子給文字 `levels`。配方成分的 `type` 為 `mixture`，給 `low`／`high`。同一專案內名稱不可重複。
 - **設計的因子**：`factors` 省略時使用專案的全部因子，也可直接在請求中指定。設計會保存當時的因子副本。
 - **`design_options`**：引擎選項加上 `random_seed`，見 `DESIGN_ENGINES.md`。
-- **`model_order`**：CCD 與 BBD 只接受 2；全因子不接受此欄位。
+- **`model_order`**：CCD 與 BBD 只接受 2；其他方法不接受此欄位。
 - **不可修改**：設計沒有更新或刪除端點，需要調整時請建立新設計。
 - **檢查**：`validate` 依保存的因子、選項與種子重新產生設計，並與保存的試驗逐列比對。
 

@@ -1,14 +1,26 @@
 from datetime import datetime
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, Field
 
 from app.schemas.base import RequestModel
 
+Pair = Annotated[list[str], Field(min_length=2, max_length=2)]
+
 
 class ModelSpec(RequestModel):
-    type: Literal["linear", "quadratic"] = "quadratic"
+    """For mixture designs these are Scheffé models; the interaction fields do not apply."""
+
+    type: Literal["linear", "quadratic", "special_cubic"] = Field(
+        default="quadratic", description="special_cubic 只適用於配方設計"
+    )
     include_interactions: bool = True
+    interactions: list[Pair] | None = Field(
+        default=None,
+        max_length=200,
+        description="只納入這些二因子交互作用；省略時納入全部",
+        examples=[[["水膠比", "爐石粉取代率"]]],
+    )
 
 
 class AnalysisOptions(RequestModel):
@@ -61,12 +73,16 @@ class SurfaceRequest(RequestModel):
     fixed: dict[str, float | str] = Field(
         default_factory=dict, description="其餘因子的實際值；省略時連續因子取中心值"
     )
+    balance: str | None = Field(
+        default=None, description="配方設計：由哪個成分補足總量；不可固定此成分"
+    )
 
 
 class SurfaceRead(BaseModel):
     x: list[float]
     y: list[float]
     fixed: dict[str, float | str]
+    balance: str | None = Field(default=None, description="配方設計中補足總量的成分")
     predicted: list[list[float | None]] = Field(
         description="predicted[j][i] 對應 y[j]、x[i]；試驗範圍外為 null"
     )
