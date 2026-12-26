@@ -11,7 +11,7 @@ from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.colors import LinearSegmentedColormap
 from matplotlib.figure import Figure
 
-from app.models import Analysis
+from app.models import Analysis, SignalAnalysis
 from app.reporting.fonts import font_files
 from app.services.prediction import response_surface
 
@@ -106,8 +106,8 @@ def surface_pairs(analysis: Analysis) -> list[tuple[str, str]]:
 
 def surfaces(
     analysis: Analysis, labels: dict[str, str], quantity: str
-) -> tuple[bytes, list[dict[str, Any]]]:
-    """Contour plots of the model, with the settings of the factors held fixed in each."""
+) -> tuple[bytes, list[dict[str, Any]], list[str | None]]:
+    """Contour plots, with the factors held fixed and, in mixtures, the balance of each."""
     pairs = surface_pairs(analysis)[:MAX_SURFACES]
     results = [response_surface(analysis, x, y, {}) for x, y in pairs]
     grids = [np.array(r["predicted"], dtype=float) for r in results]
@@ -127,4 +127,44 @@ def surfaces(
     bar.set_label(quantity, color=INK, fontsize=9, parse_math=False)
     bar.outline.set_visible(False)
     bar.ax.tick_params(colors=MUTED, labelsize=8, length=0)
-    return _png(figure), [result["fixed"] for result in results]
+    return (
+        _png(figure),
+        [result["fixed"] for result in results],
+        [result["balance"] for result in results],
+    )
+
+
+def level_averages(signal: SignalAnalysis, units: dict[str, str | None]) -> bytes:
+    """Average signal-to-noise ratio at each level, one group of points per factor."""
+    _use_fonts()
+    figure = Figure(figsize=(7.1, 3.0), dpi=200, layout="constrained")
+    FigureCanvasAgg(figure)
+    axis = figure.subplots()
+    axis.set_axisbelow(True)
+    axis.grid(color=GRID, linewidth=0.8, axis="y")
+    axis.spines[["top", "right"]].set_visible(False)
+    axis.spines[["left", "bottom"]].set_color(AXIS)
+    ratios = [run["signal_to_noise"] for run in signal.result["runs"]]
+    axis.axhline(float(np.mean(ratios)), color=MUTED, linewidth=1)
+    ticks, texts, start = [], [], 0
+    for factor in signal.result["factors"]:
+        x = list(range(start, start + len(factor["levels"])))
+        y = [level["signal_to_noise"] for level in factor["levels"]]
+        axis.plot(x, y, color=BLUE, linewidth=1.6, marker="o", markersize=5,
+                  markeredgecolor="white", zorder=3)
+        unit = units.get(factor["name"])
+        axis.text(
+            (x[0] + x[-1]) / 2, 1.02, factor["name"] + (f"（{unit}）" if unit else ""),
+            transform=axis.get_xaxis_transform(), ha="center", va="bottom", fontsize=8,
+            color=INK, parse_math=False,
+        )
+        ticks += x
+        texts += [f"{v:g}" if isinstance(v, (int, float)) else v
+                  for v in (level["level"] for level in factor["levels"])]
+        start += len(x) + 1
+    axis.set_xticks(ticks, texts)
+    for text in axis.get_xticklabels():
+        text.set_parse_math(False)
+    axis.tick_params(colors=MUTED, labelsize=8, length=0)
+    _label(axis, "", "因子水準（橫線為總平均）", "平均 S/N 比（dB）")
+    return _png(figure)

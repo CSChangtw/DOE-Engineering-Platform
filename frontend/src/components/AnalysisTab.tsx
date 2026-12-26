@@ -3,6 +3,7 @@ import { get, getAll, post, type Analysis, type AnalysisSummary, type Design, ty
 import { age, by, date } from '../format'
 import { go, useAction, useLoad } from '../hooks'
 import { latestOnly, type Dataset } from '../measurements'
+import { InteractionPicker } from './InteractionPicker'
 import { Card, ErrorBox, Field, Loading } from './ui'
 
 export function AnalysisTab({ design, datasets }: { design: Design; datasets: Dataset[] }) {
@@ -13,8 +14,14 @@ export function AnalysisTab({ design, datasets }: { design: Design; datasets: Da
   const [key, setKey] = useState(datasets[0]?.key)
   // Two-level factors cannot support squared terms, so start such designs with a linear model.
   const curved = design.design_matrix.some((run) => Object.values(run.coded).some((x) => Math.abs(x) !== 1))
-  const [type, setType] = useState(curved ? 'quadratic' : 'linear')
-  const [interactions, setInteractions] = useState(true)
+  const mixture = design.details.mixture !== undefined
+  const [type, setType] = useState(mixture ? design.details.model! : curved ? 'quadratic' : 'linear')
+  // Designs that cannot separate every interaction start with main effects only.
+  const confounded = design.method_id === 'D03' || (design.details.resolution ?? 5) < 5
+  const [interactions, setInteractions] = useState<'all' | 'none' | 'chosen'>(
+    !confounded ? 'all' : design.method_id === 'D02' ? 'chosen' : 'none',
+  )
+  const [pairs, setPairs] = useState<[string, string][]>([])
   const [exclude, setExclude] = useState<{ response_id: string; reason: string }[]>([])
   const action = useAction()
   const dataset = datasets.find((item) => item.key === key)
@@ -24,7 +31,11 @@ export function AnalysisTab({ design, datasets }: { design: Design; datasets: Da
       design_id: id,
       response: dataset!.response,
       age_days: dataset!.age_days,
-      model: { type, include_interactions: interactions },
+      model: {
+        type,
+        include_interactions: mixture || interactions !== 'none',
+        interactions: !mixture && interactions === 'chosen' ? pairs : null,
+      },
       use_actual_settings: useActual,
       exclude,
     })
@@ -34,7 +45,11 @@ export function AnalysisTab({ design, datasets }: { design: Design; datasets: Da
   const choices = dataset ? dataset.rows.filter(latestOnly(dataset)) : []
   return (
     <>
-      {design.role !== 'viewer' && <Card title="執行分析" note="以拌次平均值為分析單位，同拌次的試體不算獨立重複。">
+      {design.role !== 'viewer' && <Card title="執行分析" note={
+        mixture
+          ? '使用 Scheffé 配方模型，以拌次平均值為分析單位。'
+          : '以拌次平均值為分析單位，同拌次的試體不算獨立重複。'
+      }>
         {!dataset ? (
           <p>
             還沒有試驗數據。<a href={`#/designs/${id}/data`}>前往輸入數據</a>
@@ -66,17 +81,25 @@ export function AnalysisTab({ design, datasets }: { design: Design; datasets: Da
                 <select value={type} onChange={(event) => setType(event.target.value)}>
                   <option value="quadratic">二次（可描述曲率）</option>
                   <option value="linear">一次</option>
+                  {mixture && <option value="special_cubic">特殊三次（加入三成分混合項）</option>}
                 </select>
               </Field>
+              {!mixture && (
+                <Field label="二因子交互作用">
+                  <select
+                    value={interactions}
+                    onChange={(event) => setInteractions(event.target.value as typeof interactions)}
+                  >
+                    <option value="all">全部納入</option>
+                    <option value="chosen">自行選擇</option>
+                    <option value="none">不納入</option>
+                  </select>
+                </Field>
+              )}
             </div>
-            <label className="check" style={{ marginTop: 12 }}>
-              <input
-                type="checkbox"
-                checked={interactions}
-                onChange={(event) => setInteractions(event.target.checked)}
-              />
-              包含二因子交互作用
-            </label>
+            {!mixture && interactions === 'chosen' && (
+              <InteractionPicker design={design} value={pairs} onChange={setPairs} />
+            )}
             {(mixes.data?.length ?? 0) > 0 && (
               <label className="check">
                 <input

@@ -1,9 +1,11 @@
 import { useMemo } from 'react'
 import { get, type Design } from '../api'
 import { AnalysisTab } from '../components/AnalysisTab'
+import { DesignDetails } from '../components/DesignDetails'
 import { DataTab } from '../components/DataTab'
 import { OptimizeTab } from '../components/OptimizeTab'
 import { ReportTab } from '../components/ReportTab'
+import { SIGNAL_METHODS, SignalTab } from '../components/SignalTab'
 import { RunTable } from '../components/RunTable'
 import { Card, Loading, Tabs, Warnings } from '../components/ui'
 import { by, date, METHOD_NAMES } from '../format'
@@ -42,6 +44,7 @@ export function DesignPage({ id, tab }: { id: string; tab: string }) {
         <Card title="試驗組合" note="請依試驗順序進行，順序已隨機化時不要自行重排。">
           <RunTable runs={data.design_matrix} factors={data.factors} />
           <Warnings items={data.warnings} />
+          <DesignDetails details={data.details} />
         </Card>
       )}
       {tab !== 'runs' && !datasets && <Loading error={measurements.error} />}
@@ -49,6 +52,9 @@ export function DesignPage({ id, tab }: { id: string; tab: string }) {
         <DataTab design={data} datasets={datasets} reload={measurements.reload} />
       )}
       {tab === 'analysis' && datasets && <AnalysisTab design={data} datasets={datasets} />}
+      {tab === 'analysis' && datasets && SIGNAL_METHODS.includes(data.method_id) && (
+        <SignalTab design={data} datasets={datasets} />
+      )}
       {tab === 'report' && datasets && <ReportTab design={data} />}
       {tab === 'optimize' && datasets && <OptimizeTab design={data} datasets={datasets} />}
     </>

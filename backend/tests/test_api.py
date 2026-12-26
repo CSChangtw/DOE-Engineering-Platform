@@ -135,7 +135,7 @@ def test_validate_detects_altered_runs(client, engine, project, change, failed):
 @pytest.mark.parametrize(
     ("body", "code"),
     [
-        ({"method": "taguchi"}, "DOE_METHOD_NOT_SUPPORTED"),
+        ({"method": "uniform"}, "DOE_METHOD_NOT_SUPPORTED"),
         ({"model_order": 1}, "DOE_MODEL_INVALID"),
         ({"method": "D01", "model_order": 2}, "DOE_MODEL_INVALID"),
         ({"factors": None}, "DOE_INVALID_INPUT"),
@@ -184,5 +184,5 @@ def test_methods(client):
     methods = {m["id"]: m["status"] for m in ok(client.get("doe/methods"))}
     assert len(methods) == 10
     assert [key for key, status in methods.items() if status == "available"] == [
-        "D01", "D09", "D10",
+        "D01", "D02", "D03", "D06", "D09", "D10",
     ]

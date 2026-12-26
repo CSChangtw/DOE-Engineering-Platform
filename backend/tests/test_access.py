@@ -17,7 +17,7 @@ from tests.helpers import fails, ok
 
 NEW_PASSWORD = "another good one 7"
 PUBLIC = {
-    "/health", "/capabilities", "/doe/methods", "/auth/status", "/auth/token", "/auth/session",
+    "/health", "/capabilities", "/doe/methods", "/doe/catalog", "/auth/status", "/auth/token", "/auth/session",
 }
 WEB = {"X-Requested-With": "doe-web"}
 
@@ -72,12 +72,20 @@ def records(client, project):
     measured = {"analysis_id": "ANL-0001",
                 "rows": [{"batch": "B1", "specimen": "S1", "value": 50}]}
     ok(client.post("confirmations/CNF-0001/values", json=measured), 201)
+    second = ok(client.post("designs", json=design | {"method": "full_factorial"}), 201)
+    rows = [{"run_order": r["run_order"], "batch": "B1", "specimen": "S1", "value": 9 + i}
+            for i, r in enumerate(second["design_matrix"])]
+    values2 = {"design_id": "DSN-0002", "response": "y", "rows": rows}
+    ok(client.post("responses/import", json=values2), 201)
+    signal = {"design_id": "DSN-0002", "response": "y", "goal": "larger"}
+    ok(client.post("signal-to-noise", json=signal), 201)
     report = {"design_id": "DSN-0001"}
     ok(client.post("reports", json=report), 201)
     mix = {"actual": {"a": 0.5, "b": 0.5}, "batch": "B9"}
     fix = {"value": 1, "reason": "r"}
     # Valid bodies, so a refusal can only come from the access check.
     return {
+        ("POST", "/signal-to-noise"): signal,
         ("POST", "/projects/{project_id}/factors"): {"name": "z", "low": 0, "high": 1},
         ("DELETE", "/projects/{project_id}/factors/{factor_id}"): None,
         ("POST", "/designs/preview"): design,
@@ -103,12 +111,12 @@ def records(client, project):
 IDS = {
     "project_id": "PRJ-0001", "factor_id": "FAC-0001", "design_id": "DSN-0001",
     "response_id": "RSP-0001", "analysis_id": "ANL-0001", "optimization_id": "OPT-0001",
-    "confirmation_id": "CNF-0001", "value_id": "CVL-0001", "report_id": "RPT-0001", "format": "pdf", "user_id": "USR-0004",
+    "signal_id": "SNR-0001", "confirmation_id": "CNF-0001", "value_id": "CVL-0001", "report_id": "RPT-0001", "format": "pdf", "user_id": "USR-0004",
 }
 # Collections without a project in the path take it as a query parameter.
 QUERY = {"/designs": "project_id=PRJ-0001"} | dict.fromkeys(
     ("/experiments", "/responses", "/mixes", "/analysis", "/optimization", "/confirmations",
-     "/reports"),
+     "/reports", "/signal-to-noise"),
     "design_id=DSN-0001",
 )
 
@@ -333,7 +341,8 @@ def test_audit_trail(client, people, records):
         "delete", "factors", "FAC-0002", "editor 先生女士",
     )
     assert log[0]["details"] == {"name": "b"}
-    imported = next(row for row in log if row["object_type"] == "responses" and row["count"] > 1)
+    # Newest first: the first import is the last one listed.
+    imported = [r for r in log if r["object_type"] == "responses" and r["count"] > 1][-1]
     assert (imported["first"], imported["last"], imported["count"]) == ("RSP-0001", "RSP-0013", 13)
     assert all(row["project_id"] == "PRJ-0001" for row in log)
     assert {"projects", "project_members", "designs", "analyses", "optimization_results",

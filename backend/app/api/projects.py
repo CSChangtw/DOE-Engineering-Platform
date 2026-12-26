@@ -7,6 +7,7 @@ from app.api.ids import get_by_public_id, public_id
 from app.doe_engine.errors import DOEError
 from app.doe_engine.factors import parse_continuous
 from app.doe_engine.full_factorial import factor_levels
+from app.doe_engine.mixture import parse_component
 from app.models import Factor, FactorLevel, Project, ProjectMember
 from app.schemas.factor import FactorCreate, FactorRead
 from app.schemas.project import ProjectCreate, ProjectRead
@@ -42,6 +43,9 @@ def _factor_read(factor: Factor) -> FactorRead:
 def _check_factor(body: FactorCreate) -> None:
     """Apply the engines' own rules, so a stored factor is always usable by a design."""
     spec = body.model_dump(exclude_none=True)
+    if body.type == "mixture":
+        parse_component(spec)
+        return
     if body.type == "categorical":
         numeric = {"low", "high", "limit_min", "limit_max"} & set(spec)
         if numeric:

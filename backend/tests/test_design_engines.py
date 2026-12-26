@@ -248,6 +248,6 @@ def test_invalid_seed_is_rejected(seed):
         make("bbd", factors(3), seed=seed)
 
 
-@pytest.mark.parametrize("method", ["D06", "taguchi", "nope"])
+@pytest.mark.parametrize("method", ["D04", "uniform", "nope"])
 def test_unimplemented_method_is_rejected(method):
     assert error(method, factors(3)).code == "DOE_METHOD_NOT_SUPPORTED"

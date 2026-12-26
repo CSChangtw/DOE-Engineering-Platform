@@ -86,3 +86,65 @@ x <- colMeans(model.matrix(delete.response(terms(fit)), new, contrasts.arg = fit
 center <- mean(predict(fit, new))
 half <- qt(0.975, df.residual(fit)) * sqrt(drop(t(x) %*% vcov(fit) %*% x) + sigma(fit)^2 / 3)
 emit("varied_batches", c("fit", "low", "high"), center + c(0, -half, half))
+
+# Yarn elongation: {3,2} simplex lattice, 15 observations. Cornell (2002), Experiments with
+# Mixtures, section 2.8; published fit 11.7, 9.4, 16.4, 19.0, 11.4, -9.6.
+mixture <- function(case, data, model, others, block = FALSE) {
+  fit <- lm(terms(model, keep.order = TRUE), data)
+  null <- if (block) lm(y ~ block, data) else lm(y ~ 1, data)
+  n <- nrow(data)
+  emit(case, paste0("coef", seq_along(coef(fit))), coef(fit))
+  emit(case, paste0("se", seq_along(coef(fit))), coef(summary(fit))[, 2])
+  crossed <- grep(":", names(coef(fit)))
+  emit(case, paste0("cross_p", seq_along(crossed)), coef(summary(fit))[crossed, 4])
+  l <- anova(lm(others, data), fit)
+  emit(case, c("linear_ss", "linear_df", "linear_p"), c(l[2, "Sum of Sq"], l[2, "Df"], l[2, "Pr(>F)"]))
+  m <- anova(null, fit)
+  emit(case, c("model_ss", "model_df", "model_p"), c(m[2, "Sum of Sq"], m[2, "Df"], m[2, "Pr(>F)"]))
+  rss <- deviance(fit); tss <- deviance(null)
+  press <- sum((resid(fit) / (1 - hatvalues(fit)))^2)
+  emit(case, c("residual_ss", "r2", "adj_r2", "pred_r2", "aic", "bic"),
+       c(rss, 1 - rss / tss, 1 - (rss / df.residual(fit)) / (tss / df.residual(null)),
+         1 - press / tss, AIC(fit), BIC(fit)))
+  fit
+}
+yarn <- data.frame(
+  a = c(1, 1, .5, .5, .5, 0, 0, 0, 0, 0, 0, 0, .5, .5, .5),
+  b = c(0, 0, .5, .5, .5, 1, 1, .5, .5, .5, 0, 0, 0, 0, 0),
+  y = c(11.0, 12.4, 15.0, 14.8, 16.1, 8.8, 10.0, 10.0, 9.7, 11.8, 16.8, 16.0, 17.7, 16.4, 16.6))
+yarn$c <- 1 - yarn$a - yarn$b
+fit <- mixture("yarn", yarn, y ~ 0 + a + b + c + a:b + a:c + b:c, y ~ a:b + a:c + b:c)
+emit("yarn", c("fit", "batch_low", "batch_high"),
+     predict(fit, data.frame(a = .2, b = .3, c = .5), interval = "prediction"))
+
+# Made-up special cubic in two blocks: simplex centroid design run twice.
+centroid <- data.frame(
+  a = c(1, 0, 0, .5, .5, 0, 1/3), b = c(0, 1, 0, .5, 0, .5, 1/3), c = c(0, 0, 1, 0, .5, .5, 1/3))
+cubic <- rbind(centroid, centroid)
+cubic$block <- factor(rep(1:2, each = 7))
+cubic$y <- c(30.1, 42.3, 25.7, 41.0, 33.9, 30.2, 44.5, 31.6, 43.1, 27.9, 41.5, 35.8, 32.6, 45.2)
+# The block column comes first in our matrix; sum coding written out to leave out the intercept.
+cubic$s <- ifelse(cubic$block == 1, 1, -1)
+invisible(mixture("cubic", cubic, y ~ 0 + s + a + b + c + a:b + a:c + b:c + a:b:c,
+                  y ~ s + a:b + a:c + b:c + a:b:c, TRUE))
+
+# L9 with three repeats, three factors used: larger-the-better ratios and their ANOVA.
+l9 <- data.frame(
+  A = factor(rep(1:3, each = 3)), B = factor(rep(1:3, 3)),
+  C = factor(c(1, 2, 3, 2, 3, 1, 3, 1, 2)))
+repeats <- matrix(c(41.2, 42.0, 40.3, 45.1, 44.2, 46.0, 39.9, 41.5, 40.8, 50.2, 49.1, 51.3,
+                    47.7, 48.8, 46.9, 44.4, 43.0, 45.5, 52.6, 53.9, 51.8, 55.0, 54.1, 56.2,
+                    49.5, 48.1, 50.4), 9, byrow = TRUE)
+l9$sn <- -10 * log10(rowMeans(1 / repeats^2))
+emit("l9", paste0("larger", 1:9), l9$sn)
+emit("l9", paste0("smaller", 1:9), -10 * log10(rowMeans(repeats^2)))
+emit("l9", paste0("nominal", 1:9),
+     10 * log10(rowMeans(repeats)^2 / apply(repeats, 1, var)))
+fit <- lm(sn ~ A + B + C, l9, contrasts = list(A = "contr.sum", B = "contr.sum", C = "contr.sum"))
+t <- anova(fit)
+emit("l9", paste0("ss", 1:4), t[["Sum Sq"]])
+emit("l9", paste0("p", 1:3), t[["Pr(>F)"]][1:3])
+best <- sapply(c("A", "B", "C"), function(f) which.max(tapply(l9$sn, l9[[f]], mean)))
+emit("l9", paste0("best", 1:3), best)
+emit("l9", "predicted", predict(fit, data.frame(A = factor(best[1], levels = 1:3),
+  B = factor(best[2], levels = 1:3), C = factor(best[3], levels = 1:3))))

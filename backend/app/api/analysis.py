@@ -14,13 +14,14 @@ from app.schemas.analysis import (
     AnalysisOptions,
     AnalysisRead,
     AnalysisSummary,
+    Exclusion,
     SurfaceRead,
     SurfaceRequest,
 )
 from app.services.analysis import analyse, batch_observations, select_age, trace
 from app.services.mixes import current_mixes
 from app.services.prediction import response_surface
-from app.services.responses import fetch, responses_query
+from app.services.responses import ResponseContext, fetch, responses_query
 
 router = APIRouter(prefix="/analysis", tags=["analysis"])
 
@@ -60,17 +61,18 @@ def _drop_sections(result: dict[str, Any], options: AnalysisOptions) -> None:
             del coefficient["vif"]
 
 
-@router.post("", status_code=201)
-def create_analysis(body: AnalysisCreate, session: SessionDep) -> AnalysisRead:
-    design = get_by_public_id(session, Design, body.design_id)
-    if body.project_id not in (None, public_id(Project, design.project_id)):
-        raise DOEError("DOE_INVALID_INPUT", "設計不屬於指定的專案。", project_id=body.project_id)
-    query = responses_query(design).where(ResponseValue.name == body.response)
-    rows = fetch(session, query)
-    age_days = select_age(rows, body.age_days)
+def select_rows(
+    session: SessionDep,
+    design: Design,
+    response: str,
+    age_days: float | None,
+    exclude: list[Exclusion],
+) -> tuple[list[ResponseContext], float]:
+    """The current values of one response at one age, without the excluded ones."""
+    rows = fetch(session, responses_query(design).where(ResponseValue.name == response))
+    age_days = select_age(rows, age_days)
     rows = [row for row in rows if row.response.age_days == age_days]
-
-    excluded = {item.response_id for item in body.exclude}
+    excluded = {item.response_id for item in exclude}
     unknown = excluded - {public_id(ResponseValue, row.response.id) for row in rows}
     if unknown:
         raise DOEError(
@@ -79,22 +81,30 @@ def create_analysis(body: AnalysisCreate, session: SessionDep) -> AnalysisRead:
     rows = [row for row in rows if public_id(ResponseValue, row.response.id) not in excluded]
     if not rows:
         raise DOEError("DOE_INVALID_INPUT", "所有數據都被排除，無法分析。")
+    return rows, age_days
 
-    mixes = current_mixes(session, design) if body.use_actual_settings else {}
-    observations = batch_observations(design, rows, mixes)
+
+def public_observations(observations: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Replace primary keys by public IDs."""
     for observation in observations:
         if "mix_id" in observation:
             observation["mix_id"] = public_id(BatchMix, observation["mix_id"])
         for specimen in observation["specimens"]:
             specimen["response_id"] = public_id(ResponseValue, specimen["response_id"])
-    result = analyse(
-        design,
-        observations,
-        quadratic=body.model.type == "quadratic",
-        interactions=body.model.include_interactions,
-    )
-    if excluded:
-        result["warnings"].append(f"依使用者指定排除 {len(excluded)} 筆數據，原因見 request。")
+    return observations
+
+
+@router.post("", status_code=201)
+def create_analysis(body: AnalysisCreate, session: SessionDep) -> AnalysisRead:
+    design = get_by_public_id(session, Design, body.design_id)
+    if body.project_id not in (None, public_id(Project, design.project_id)):
+        raise DOEError("DOE_INVALID_INPUT", "設計不屬於指定的專案。", project_id=body.project_id)
+    rows, age_days = select_rows(session, design, body.response, body.age_days, body.exclude)
+    mixes = current_mixes(session, design) if body.use_actual_settings else {}
+    observations = public_observations(batch_observations(design, rows, mixes))
+    result = analyse(design, observations, body.model)
+    if body.exclude:
+        result["warnings"].append(f"依使用者指定排除 {len(body.exclude)} 筆數據，原因見 request。")
     _drop_sections(result, body.analysis_options)
 
     analysis = Analysis(
@@ -131,4 +141,4 @@ def get_analysis(analysis_id: str, session: SessionDep) -> AnalysisRead:
 def get_surface(analysis_id: str, body: SurfaceRequest, session: SessionDep) -> SurfaceRead:
     """Model predictions over two continuous factors, for a contour plot."""
     analysis = get_by_public_id(session, Analysis, analysis_id)
-    return SurfaceRead(**response_surface(analysis, body.x, body.y, body.fixed))
+    return SurfaceRead(**response_surface(analysis, body.x, body.y, body.fixed, body.balance))

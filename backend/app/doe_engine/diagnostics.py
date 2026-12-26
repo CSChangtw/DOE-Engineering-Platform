@@ -1,4 +1,4 @@
-"""Checks that a design can support the full second-order model."""
+"""Checks that a design can support its intended model."""
 
 from itertools import combinations
 from typing import Any
@@ -21,14 +21,29 @@ def quadratic_model_matrix(coded: np.ndarray) -> np.ndarray:
 def quadratic_diagnostics(
     coded: np.ndarray, replicates: int, blocks: int = 1
 ) -> tuple[dict[str, Any], list[str]]:
+    """Diagnose one replicate of a design for the full second-order model."""
+    return model_diagnostics(
+        quadratic_model_matrix(coded), coded, replicates, blocks,
+        model="quadratic", advice="請增加中心點或調整設計。",
+    )
+
+
+def model_diagnostics(
+    matrix: np.ndarray,
+    coded: np.ndarray,
+    replicates: int,
+    blocks: int,
+    *,
+    model: str,
+    advice: str,
+) -> tuple[dict[str, Any], list[str]]:
     """Diagnose one replicate of a design; reject it if the model is not estimable."""
-    matrix = quadratic_model_matrix(coded)
     terms = matrix.shape[1]
     rank = int(np.linalg.matrix_rank(matrix))
     if rank < terms:
         raise DOEError(
             "DOE_RANK_DEFICIENT",
-            "設計矩陣秩不足，無法估計完整二次模型；請增加中心點或調整設計。",
+            f"設計矩陣秩不足，無法估計指定的模型；{advice}",
             rank=rank,
             model_terms=terms,
         )
@@ -38,7 +53,7 @@ def quadratic_diagnostics(
     # replicates. Block effects use up (blocks - 1) of them.
     pure_error = total - distinct - (blocks - 1)
     diagnostics = {
-        "model": "quadratic",
+        "model": model,
         "model_terms": terms,
         "rank": rank,
         "condition_number": float(np.linalg.cond(matrix)),
@@ -51,4 +66,6 @@ def quadratic_diagnostics(
         warnings.append("沒有重複點，無法估計純誤差，也無法執行失適性檢定。")
     if distinct == terms:
         warnings.append("相異設計點數等於模型項數，無法執行失適性檢定。")
+    if diagnostics["residual_df"] < 1:
+        warnings.append("沒有殘差自由度，無法做統計檢定；請增加中心點或整組重複次數。")
     return diagnostics, warnings

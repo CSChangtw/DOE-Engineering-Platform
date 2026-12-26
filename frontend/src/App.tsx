@@ -9,6 +9,7 @@ import { ConfirmationPage } from './pages/ConfirmationPage'
 import { DesignPage } from './pages/DesignPage'
 import { NewDesignPage } from './pages/NewDesignPage'
 import { OptimizationPage } from './pages/OptimizationPage'
+import { SignalPage } from './pages/SignalPage'
 import { ProjectPage } from './pages/ProjectPage'
 import { ProjectsPage } from './pages/ProjectsPage'
 import { UsersPage } from './pages/UsersPage'
@@ -21,6 +22,7 @@ function Page({ route }: { route: string[] }) {
   if (section === 'projects' && id) return <ProjectPage key={id} id={id} />
   if (section === 'designs' && id) return <DesignPage key={id} id={id} tab={tab ?? 'runs'} />
   if (section === 'analysis' && id) return <AnalysisPage key={id} id={id} />
+  if (section === 'signals' && id) return <SignalPage key={id} id={id} />
   if (section === 'optimization' && id) return <OptimizationPage key={id} id={id} />
   if (section === 'confirmations' && id) return <ConfirmationPage key={id} id={id} />
   if (section === 'account') return <AccountPage />

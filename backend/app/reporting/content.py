@@ -12,7 +12,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from app.db.base import as_utc
-from app.models import Analysis, Design, Project
+from app.models import Analysis, Design, Project, SignalAnalysis
 from app.reporting import charts
 from app.reporting.document import (
     Bullets,
@@ -31,10 +31,38 @@ TIMEZONE = ZoneInfo(os.getenv("REPORT_TIMEZONE", "Asia/Taipei"))
 ALPHA = 0.05
 SPECIMENS_PER_ROW = 12
 
-METHODS = {"D01": "全因子設計", "D09": "Box-Behnken 設計", "D10": "中央合成設計（CCD）"}
-POINT_TYPES = {"factorial": "因子點", "axial": "軸點", "center": "中心點", "edge": "邊點"}
+METHODS = {
+    "D01": "全因子設計",
+    "D02": "部分因子設計",
+    "D03": "田口式設計",
+    "D06": "配方設計",
+    "D09": "Box-Behnken 設計",
+    "D10": "中央合成設計（CCD）",
+}
+FACTOR_TYPES = {"categorical": "類別", "mixture": "配方成分"}
+MIXTURE_DESIGNS = {
+    "simplex_lattice": "單體格子",
+    "simplex_centroid": "單體形心",
+    "extreme_vertices": "極端頂點",
+}
+MODELS = {"linear": "一次", "quadratic": "二次", "special_cubic": "特殊三次"}
+SIGNAL_GOALS = {"larger": "望大", "smaller": "望小", "nominal": "望目"}
+REPLICATION = {
+    "batch": "獨立拌次的平均值",
+    "specimen": "同一組合的各試體",
+    "none": "單一數據（沒有變異資訊）",
+}
+POINT_TYPES = {
+    "factorial": "因子點",
+    "axial": "軸點",
+    "center": "中心點",
+    "edge": "邊點",
+    "vertex": "頂點",
+    "blend": "混合點",
+}
 GOALS = {"maximize": "越高越好", "minimize": "越低越好", "target": "接近目標值", "range": "限制範圍"}
 STATUS = {"pending": "數據未齊全", "confirmed": "確認通過", "not_confirmed": "確認未通過"}
+ROMAN = {3: "III", 4: "IV", 5: "V", 6: "VI", 7: "VII", 8: "VIII", 9: "IX", 10: "X"}
 TOTALS = ("區集", "模型", "殘差", "總和（校正）")
 
 
@@ -67,6 +95,7 @@ class ReportData:
     measurements: list[Measurement]
     mixes: list[MixRead]
     analyses: dict[str, Analysis]
+    signals: dict[str, SignalAnalysis]
     optimizations: list[OptimizationRead]
     confirmations: list[ConfirmationRead]
     outdated: dict[str, list[str]] = field(default_factory=dict)
@@ -132,10 +161,10 @@ class Report:
     def _factor(self, name: str) -> str:
         return with_unit(name, self.factor_units.get(name))
 
-    def _name(self, analysis: Analysis) -> str:
+    def _name(self, analysis: Analysis | SignalAnalysis) -> str:
         return f"{analysis.response}（{age(analysis.age_days)}）"
 
-    def _unit(self, analysis: Analysis) -> str | None:
+    def _unit(self, analysis: Analysis | SignalAnalysis) -> str | None:
         return self.units.get((analysis.response, analysis.age_days))
 
     def _settings(self, settings: dict[str, float | str]) -> str:
@@ -201,6 +230,14 @@ class Report:
                     + ("、".join(terms) if terms else "無")
                 )
             lines.append(text + "。")
+        for signal in data.signals.values():
+            result = signal.result
+            ranked = sorted(result["factors"], key=lambda factor: factor["rank"])
+            lines.append(
+                f"{self._name(signal)} S/N 比（{SIGNAL_GOALS[result['goal']]}）：影響由大到小為"
+                f"{'、'.join(factor['name'] for factor in ranked)}；S/N 比最高的水準組合："
+                f"{self._settings(result['optimum']['settings'])}。"
+            )
         for item in data.optimizations:
             solution = item.solution
             met = all(row.satisfied for row in solution.criteria)
@@ -232,7 +269,7 @@ class Report:
             rows.append(
                 [
                     factor["name"],
-                    "類別" if factor.get("type") == "categorical" else "連續",
+                    FACTOR_TYPES.get(factor.get("type"), "連續"),
                     factor.get("unit") or "—",
                     num(factor.get("low")),
                     num(factor.get("high")),
@@ -256,7 +293,42 @@ class Report:
                 + "。完整試驗矩陣見附錄 A。"
             ),
         )
+        self._method_details()
         self._warnings(design.details["warnings"])
+
+    def _method_details(self) -> None:
+        details = self.data.design.details
+        if "alias_chains" in details:
+            shared = [" ＝ ".join(chain) for chain in details["alias_chains"] if len(chain) > 1]
+            self.add(
+                Paragraph(
+                    f"為 1/{2 ** details['fraction']} 部分因子設計，解析度 "
+                    f"{ROMAN.get(details['resolution'], details['resolution'])}。產生方式："
+                    + "；".join(details["generators"])
+                    + "。"
+                )
+            )
+            if shared:
+                self.add(
+                    Paragraph("互相混淆、無法分辨的效應（只列主效應與二因子交互作用）："),
+                    Bullets(shared),
+                )
+        if "array" in details:
+            self.add(
+                Paragraph(
+                    f"使用直交表 {details['array']}；因子配置："
+                    + "、".join(f"{k} 第 {v} 欄" for k, v in details["columns"].items())
+                    + "。"
+                )
+            )
+        if "mixture" in details:
+            self.add(
+                Paragraph(
+                    f"配方類型為{MIXTURE_DESIGNS[details['design']]}，各成分合計固定為 "
+                    f"{num(details['mixture']['total'])}，設計用於估計"
+                    f"{MODELS[details['model']]} Scheffé 模型。"
+                )
+            )
 
     def _measurements(self) -> None:
         data = self.data
@@ -319,20 +391,93 @@ class Report:
 
     def _analyses(self) -> None:
         self.add(Heading("4. 統計分析"))
-        if not self.data.analyses:
+        if not self.data.analyses and not self.data.signals:
             self.add(Paragraph("本報告沒有納入統計分析。"))
         for number, (key, analysis) in enumerate(self.data.analyses.items(), 1):
             self._analysis(f"4.{number}", key, analysis)
+        for number, (key, signal) in enumerate(self.data.signals.items(), 1):
+            self._signal(f"4.{len(self.data.analyses) + number}", key, signal)
+
+    def _model(self, analysis: Analysis) -> str:
+        model = analysis.request["model"]
+        if "mixture" in analysis.result:
+            return f"{MODELS[model['type']]} Scheffé 配方模型"
+        text = f"{MODELS[model['type']]}迴歸模型，"
+        if not model["include_interactions"]:
+            return text + "不含二因子交互作用"
+        if model.get("interactions") is None:
+            return text + "含二因子交互作用"
+        pairs = "、".join("×".join(pair) for pair in model["interactions"])
+        return text + (f"含交互作用 {pairs}" if pairs else "不含二因子交互作用")
+
+    def _signal(self, number: str, key: str, signal: SignalAnalysis) -> None:
+        result = signal.result
+        name, unit = self._name(signal), self._unit(signal)
+        depth = max(len(factor["levels"]) for factor in result["factors"])
+        self.add(
+            Heading(f"{number} {name} S/N 比分析（{SIGNAL_GOALS[result['goal']]}特性）", 2),
+            Paragraph(
+                f"以{REPLICATION[result['replication']]}計算 S/N 比（dB），數值越高越好。"
+                f"分析編號 {key}，{when(as_utc(signal.created_at))}"
+                + (f"，{signal.author}" if signal.author else "")
+                + "。"
+            ),
+            Table(
+                f"{name}各水準的平均 S/N 比（dB）",
+                ["因子", *(f"#水準 {i + 1}" for i in range(depth)), "#變異量 Δ", "#排名",
+                 "最佳水準"],
+                [
+                    [
+                        self._factor(factor["name"]),
+                        *(
+                            f"{num(level['signal_to_noise'])}（{num(level['level'])}）"
+                            for level in factor["levels"]
+                        ),
+                        *[""] * (depth - len(factor["levels"])),
+                        num(factor["delta"]),
+                        factor["rank"],
+                        num(factor["best"]),
+                    ]
+                    for factor in result["factors"]
+                ],
+            ),
+            Paragraph("括號內為因子的水準值。變異量 Δ 是各水準平均的最大值減最小值。", "note"),
+            Figure(
+                f"{name}各因子水準的平均 S/N 比。",
+                charts.level_averages(signal, self.factor_units),
+            ),
+            Table(
+                f"{name} S/N 比變異數分析",
+                ["來源", "#自由度", "#平方和", "#均方", "#F 值", "#p 值", "#貢獻率（%）"],
+                [
+                    [row["source"], row["df"], num(row["ss"]), num(row["ms"]), num(row["f"]),
+                     p_value(row["p"]), num(row["contribution"], 3)]
+                    for row in result["anova"]
+                ],
+            ),
+            Paragraph(
+                f"S/N 比最高的水準組合：{self._settings(result['optimum']['settings'])}。"
+                f"預測 S/N 比 {num(result['optimum']['signal_to_noise'])} dB、預測平均 "
+                f"{with_unit(num(result['optimum']['mean']), unit)}（模型預測值，非實測）。"
+            ),
+        )
+        self._warnings(
+            [f"{note}。" for note in self.data.outdated.get(key, [])]
+            + [
+                f"依使用者指定排除 {item['response_id']}：{item['reason']}"
+                for item in signal.request["exclude"]
+            ]
+            + result["warnings"]
+        )
 
     def _analysis(self, number: str, key: str, analysis: Analysis) -> None:
-        result, model = analysis.result, analysis.request["model"]
+        result = analysis.result
         name, unit = self._name(analysis), self._unit(analysis)
         summary, coding = result["summary"], result["coding"]
         self.add(
             Heading(f"{number} {with_unit(name, unit)}", 2),
             Paragraph(
-                f"{'二次' if model['type'] == 'quadratic' else '一次'}迴歸模型，"
-                f"{'含' if model['include_interactions'] else '不含'}二因子交互作用；"
+                f"{self._model(analysis)}；"
                 f"以 {summary['observations']} 個獨立拌次、{result['descriptive']['specimens']} "
                 f"個試體分析。分析編號 {key}，{when(as_utc(analysis.created_at))}"
                 + (f"，{analysis.author}" if analysis.author else "")
@@ -393,7 +538,7 @@ class Report:
             )
         if len(coding) >= 2:
             labels = {n: self._factor(n) for n in coding}
-            png, fixed = charts.surfaces(analysis, labels, with_unit(name, unit))
+            png, fixed, balances = charts.surfaces(analysis, labels, with_unit(name, unit))
             held = [
                 f"{'左中右'[i] if len(fixed) == 3 else '左右'[i]}圖固定 {self._settings(f)}"
                 if len(fixed) > 1
@@ -403,11 +548,13 @@ class Report:
             ]
             more = len(coding) * (len(coding) - 1) // 2 - len(fixed)
             caption = f"{name}反應曲面（模型預測值，非實測）"
+            if balances[0]:
+                caption += "。各圖依序由" + "、".join(balances) + "補足配方總量"
             if held:
                 caption += "。" + "；".join(held)
             if more:
                 caption += f"。只列影響最大的 {len(fixed)} 組因子，另有 {more} 組未列出"
-            self.add(Figure(caption + "。離試驗點太遠的區域留白。", png))
+            self.add(Figure(caption + ("。不可行的配方留白。" if balances[0] else "。離試驗點太遠的區域留白。"), png))
         if "diagnostics" in result:
             diagnostics = result["diagnostics"]
             suffix = f"（{unit}）" if unit else ""
@@ -626,12 +773,12 @@ class Report:
     def _trace(self) -> None:
         data = self.data
         rows = [["設計", data.ids["design"], f"設計引擎 {data.design.engine_version}"]]
-        for key, analysis in data.analyses.items():
+        for key, analysis in (data.analyses | data.signals).items():
             trace = analysis.trace
             packages = "、".join(f"{k} {v}" for k, v in trace["packages"].items())
             rows.append(
                 [
-                    "分析",
+                    "分析" if key in data.analyses else "S/N 比",
                     key,
                     (f"分析程式 {trace['analysis_version']}；Python {trace['python']}；{packages}\n"
                     f"數據雜湊 {trace['input_data_hash']}"),

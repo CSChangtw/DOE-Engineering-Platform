@@ -8,6 +8,7 @@ from app.models.factor import Factor, FactorLevel
 from app.models.optimization import Optimization
 from app.models.project import Project
 from app.models.report import Report, ReportFile
+from app.models.signal import SignalAnalysis
 from app.models.user import AuditLog, AuthToken, ProjectMember, User
 
 __all__ = [
@@ -30,6 +31,7 @@ __all__ = [
     "Report",
     "ReportFile",
     "ResponseValue",
+    "SignalAnalysis",
     "Specimen",
     "User",
 ]

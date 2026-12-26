@@ -3,13 +3,13 @@
 from sqlalchemy.orm import Session
 
 from app.api.ids import public_id
-from app.models import Analysis, BatchMix, Design, ResponseValue
+from app.models import Analysis, BatchMix, Design, ResponseValue, SignalAnalysis
 from app.services.mixes import design_mixes
 from app.services.responses import fetch, responses_query
 
 
 def outdated_notes(
-    session: Session, design: Design, analyses: dict[str, Analysis]
+    session: Session, design: Design, analyses: dict[str, Analysis | SignalAnalysis]
 ) -> dict[str, list[str]]:
     """What changed after each analysis, by its public ID."""
     current: dict[tuple[str, float], set[str]] = {}

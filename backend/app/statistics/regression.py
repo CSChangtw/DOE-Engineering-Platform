@@ -7,6 +7,8 @@ Conventions
 - Continuous factors are in coded units; categorical factors and blocks use sum-to-zero
   coding, so the intercept is an average over their levels.
 - Term sums of squares are adjusted (type III): the term is tested given all others.
+- Mixtures use Scheffé models without an intercept. Their linear terms are tested together,
+  against equal coefficients: one component cannot change while the others stay fixed.
 - With blocks, R² measures variation left after removing block differences.
 """
 
@@ -21,8 +23,10 @@ import statsmodels.api as sm
 from scipy import stats
 
 from app.doe_engine.errors import DOEError
+from app.doe_engine.scheffe import scheffe_matrix, scheffe_terms
 
 MAX_COLUMNS = 200
+MIXTURE_LINEAR = "線性混合"
 # Residual sums of squares below this fraction of Σy² are rounding noise, not error.
 _NOISE = 1e-22
 
@@ -54,13 +58,21 @@ def _product(left: Term, right: Term) -> Term:
     return Term(f"{left.name}×{right.name}", columns, labels)
 
 
-def build_terms(factors: list[FactorData], quadratic: bool, interactions: bool) -> list[Term]:
-    main = []
+def _check_varied(factors: list[FactorData]) -> None:
     for factor in factors:
         if len(set(factor.values)) < 2:
             raise DOEError(
                 "DOE_RANK_DEFICIENT", "因子在現有數據中只有一個水準。", factor=factor.name
             )
+
+
+def build_terms(
+    factors: list[FactorData], quadratic: bool, interactions: bool | list[list[str]]
+) -> list[Term]:
+    """`interactions` is all, none, or a list of pairs of factor names."""
+    _check_varied(factors)
+    main = []
+    for factor in factors:
         if factor.categorical:
             main.append(_sum_coding(factor.name, factor.values))
         else:
@@ -70,17 +82,23 @@ def build_terms(factors: list[FactorData], quadratic: bool, interactions: bool) 
     def width(term: Term) -> int:
         return term.columns.shape[1]
 
-    size = 1 + sum(map(width, main))
-    if interactions:
-        size += sum(width(a) * width(b) for a, b in combinations(main, 2))
+    pairs = list(combinations(main, 2)) if interactions else []
+    if isinstance(interactions, list):
+        wanted = [frozenset(pair) for pair in interactions]
+        possible = {frozenset((a.name, b.name)) for a, b in pairs}
+        if len(set(wanted)) < len(wanted) or not set(wanted) <= possible:
+            raise DOEError(
+                "DOE_MODEL_INVALID", "指定的交互作用重複，或不是設計中的兩個不同因子。",
+                interactions=interactions,
+            )
+        pairs = [(a, b) for a, b in pairs if frozenset((a.name, b.name)) in wanted]
+    size = 1 + sum(map(width, main)) + sum(width(a) * width(b) for a, b in pairs)
     if size > MAX_COLUMNS:
         raise DOEError(
             "DOE_MODEL_INVALID", "模型項數過多。", model_columns=size, limit=MAX_COLUMNS
         )
 
-    terms = list(main)
-    if interactions:
-        terms += [_product(a, b) for a, b in combinations(main, 2)]
+    terms = main + [_product(a, b) for a, b in pairs]
     if quadratic:
         terms += [
             Term(f"{f.name}²", term.columns**2, [f"{f.name}²"])
@@ -88,6 +106,37 @@ def build_terms(factors: list[FactorData], quadratic: bool, interactions: bool) 
             if not f.categorical
         ]
     return terms
+
+
+def _mixture_terms(factors: list[FactorData], model: str) -> list[Term]:
+    _check_varied(factors)
+    names = [factor.name for factor in factors]
+    products = scheffe_terms(len(names), model)
+    if len(products) > MAX_COLUMNS:
+        raise DOEError(
+            "DOE_MODEL_INVALID", "模型項數過多。", model_columns=len(products), limit=MAX_COLUMNS
+        )
+    columns = scheffe_matrix(np.column_stack([factor.values for factor in factors]), model)
+    terms = [Term(MIXTURE_LINEAR, columns[:, : len(names)], names)]
+    for i, product in enumerate(products[len(names) :], start=len(names)):
+        label = "×".join(names[j] for j in product)
+        terms.append(Term(label, columns[:, [i]], [label]))
+    return terms
+
+
+def _inseparable(matrix: np.ndarray, labels: list[str]) -> list[str]:
+    """Columns that add nothing to those before them."""
+    basis = np.empty((len(matrix), 0))
+    lost = []
+    for column, label in zip(matrix.T, labels, strict=True):
+        rest = column - basis @ (basis.T @ column)
+        rest -= basis @ (basis.T @ rest)
+        size = np.linalg.norm(rest)
+        if size <= 1e-8 * max(np.linalg.norm(column), 1e-300):
+            lost.append(label)
+        else:
+            basis = np.column_stack([basis, rest / size])
+    return lost
 
 
 def _rss(matrix: np.ndarray, y: np.ndarray) -> float:
@@ -137,25 +186,40 @@ def fit_model(
     blocks: Sequence[Any] | None = None,
     *,
     quadratic: bool = True,
-    interactions: bool = True,
+    interactions: bool | list[list[str]] = True,
+    mixture: str | None = None,
 ) -> dict[str, Any]:
-    """Fit the model. `cells` labels the design point of each observation."""
+    """Fit the model. `cells` labels the design point of each observation.
+
+    `mixture` names a Scheffé model; the factors are then components that sum to one.
+    """
     y = np.asarray(y, dtype=float)
     n = len(y)
-    terms = build_terms(factors, quadratic, interactions)
+    terms = (
+        _mixture_terms(factors, mixture)
+        if mixture
+        else build_terms(factors, quadratic, interactions)
+    )
     has_blocks = blocks is not None and len(set(blocks)) > 1
     block = _sum_coding("區集", blocks) if has_blocks else Term("區集", np.empty((n, 0)))
     warnings: list[str] = []
 
     null_matrix = np.column_stack([np.ones(n), block.columns])
-    matrix = np.column_stack([null_matrix, *(term.columns for term in terms)])
-    labels = ["截距", *block.labels, *(label for term in terms for label in term.labels)]
+    base = block.columns if mixture else null_matrix
+    matrix = np.column_stack([base, *(term.columns for term in terms)])
+    labels = [
+        *([] if mixture else ["截距"]),
+        *block.labels,
+        *(label for term in terms for label in term.labels),
+    ]
     parameters = matrix.shape[1]
     rank = int(np.linalg.matrix_rank(matrix))
     if rank < parameters:
+        lost = _inseparable(matrix, labels)
+        shown = "、".join(lost[:6]) + (f" 等 {len(lost)} 項" if len(lost) > 6 else "")
         raise DOEError(
             "DOE_RANK_DEFICIENT",
-            "現有數據無法估計指定的模型；請補齊試驗或降低模型階數。",
+            f"現有數據無法把這些項目與其他項目分開：{shown}。請減少模型項或補齊試驗。",
             rank=rank,
             model_columns=parameters,
         )
@@ -192,12 +256,16 @@ def fit_model(
              "ms": block_ss / block.columns.shape[1], "f": None, "p": None}
         )
     anova.append(_f_row("模型", model_ss, model_df, error_ms, residual_df))
-    start = null_matrix.shape[1]
+    start = base.shape[1]
     for term in terms:
         width = term.columns.shape[1]
         reduced = np.delete(matrix, np.s_[start : start + width], axis=1)
+        df = width
+        if term.name == MIXTURE_LINEAR and mixture:
+            reduced = np.column_stack([np.ones(n), reduced])
+            df -= 1
         term_ss = max(_rss(reduced, y) - residual_ss, 0.0)
-        anova.append(_f_row(term.name, term_ss, width, error_ms, residual_df))
+        anova.append(_f_row(term.name, term_ss, df, error_ms, residual_df))
         start += width
     anova.append(
         {"source": "殘差", "df": residual_df, "ss": residual_ss,
@@ -230,16 +298,23 @@ def fit_model(
 
     # --- Coefficients ---
     interval = fit.conf_int(0.05)
-    centered = matrix[:, 1:] - matrix[:, 1:].mean(axis=0)
-    scale = np.sqrt((centered**2).sum(axis=0))
-    vif = [None, *np.diag(np.linalg.inv((centered / scale).T @ (centered / scale))).tolist()]
+    # Components sum to one, so VIF and tests against zero mean nothing for a mixture's
+    # linear terms.
+    untested = range(0)
+    vif: list[float | None] = [None] * parameters
+    if mixture:
+        untested = range(base.shape[1], base.shape[1] + len(factors))
+    else:
+        centered = matrix[:, 1:] - matrix[:, 1:].mean(axis=0)
+        scale = np.sqrt((centered**2).sum(axis=0))
+        vif[1:] = np.diag(np.linalg.inv((centered / scale).T @ (centered / scale))).tolist()
     coefficients = [
         {
             "term": labels[i],
             "estimate": float(fit.params[i]),
             "std_error": None if exact else float(fit.bse[i]),
-            "t": None if exact else float(fit.tvalues[i]),
-            "p": None if exact else float(fit.pvalues[i]),
+            "t": None if exact or i in untested else float(fit.tvalues[i]),
+            "p": None if exact or i in untested else float(fit.pvalues[i]),
             "ci_low": None if exact else float(interval[i][0]),
             "ci_high": None if exact else float(interval[i][1]),
             "vif": vif[i],

@@ -3,20 +3,25 @@ import {
   ApiError,
   get,
   post,
+  type Catalog,
   type Design,
   type DesignPreview,
   type DesignRequest,
   type Factor,
   type Project,
 } from '../api'
+import { DesignDetails } from '../components/DesignDetails'
 import { RunTable } from '../components/RunTable'
 import { Card, ErrorBox, Field, Loading, Warnings } from '../components/ui'
-import { METHOD_NAMES, parseNumber } from '../format'
+import { METHOD_NAMES, MODELS, parseNumber, roman } from '../format'
 import { go, useAction, useLoad } from '../hooks'
 import { describeFactor } from './ProjectPage'
 
 const HINTS: Record<string, string> = {
   D01: '所有水準的完整組合。適合因子少，或含類別因子的情況。',
+  D02: '3–10 個因子，每個因子兩個水準。只做全因子的一部分，適合從許多因子中篩選重要的。',
+  D03: '用標準直交表以較少試驗比較各因子的水準，可做 S/N 比分析。適合每個因子 2–5 個水準。',
+  D06: '3–8 個配方成分，用量合計固定，例如膠結材中水泥、爐石粉與飛灰的比例。',
   D09: '3–7 個連續因子，用於二次模型，不包含所有因子同時處於極端的組合。',
   D10: '2–8 個連續因子，用於二次模型。軸點可能超出高低水準，請留意可行性。',
 }
@@ -24,7 +29,14 @@ const HINTS: Record<string, string> = {
 const DEFAULTS = {
   replicates: '1',
   blocking: false,
-  center: { D09: '3', D10: '5' } as Record<string, string>,
+  center: { D02: '0', D06: '3', D09: '3', D10: '5' } as Record<string, string>,
+  screening: 'auto',
+  array: 'auto',
+  mixture: 'simplex_lattice',
+  degree: '2',
+  total: '1',
+  model: 'quadratic',
+  axialPoints: false,
   alpha: 'rotatable',
   customAlpha: '1.5',
   scaling: 'circumscribed',
@@ -46,7 +58,20 @@ function buildOptions(method: string, form: typeof DEFAULTS, factorCount: number
   }
   if (form.blocking) options.blocking = 'replicate'
   if (form.randomize && form.seed.trim()) options.random_seed = integer('亂數種子', form.seed)
-  if (method !== 'D01') options.center_points = integer('中心點數', form.center[method])
+  if (method in form.center) options.center_points = integer('中心點數', form.center[method])
+  if (method === 'D02' && form.screening !== 'auto') options.fraction = Number(form.screening)
+  if (method === 'D03') options.array = form.array
+  if (method === 'D06') {
+    const total = parseNumber(form.total)
+    if (total === null || !Number.isFinite(total)) throw new ApiError('配方總量必須是數值。')
+    Object.assign(options, {
+      design: form.mixture,
+      total,
+      model: form.model,
+      axial_points: form.axialPoints,
+    })
+    if (form.mixture === 'simplex_lattice') options.degree = Number(form.degree)
+  }
   if (method === 'D10') {
     options.scaling = form.scaling
     options.alpha = form.alpha
@@ -62,19 +87,25 @@ function buildOptions(method: string, form: typeof DEFAULTS, factorCount: number
 
 export function NewDesignPage({ id }: { id: string }) {
   const { data, error } = useLoad(id, async () => {
-    const [project, factors] = await Promise.all([
+    const [project, factors, catalog] = await Promise.all([
       get<Project>(`projects/${id}`),
       get<Factor[]>(`projects/${id}/factors`),
+      get<Catalog>('doe/catalog'),
     ])
-    return { project, factors }
+    return { project, factors, catalog }
   })
   const [excluded, setExcluded] = useState<string[]>([])
-  const [method, setMethod] = useState('D10')
+  const [picked, setMethod] = useState<string>()
   const [form, setForm] = useState(DEFAULTS)
   const [preview, setPreview] = useState<{ request: DesignRequest; result: DesignPreview }>()
   const action = useAction()
   if (!data) return <Loading error={error} />
-  const selected = data.factors.filter((factor) => !excluded.includes(factor.factor_id))
+  const mixtures = data.factors.filter((factor) => factor.type === 'mixture')
+  // Components suit only mixture designs, and other factors only the other designs.
+  const method = picked ?? (mixtures.length > 0 && mixtures.length === data.factors.length ? 'D06' : 'D10')
+  const usable = (factor: Factor) => (factor.type === 'mixture') === (method === 'D06')
+  const selected = data.factors.filter((factor) => usable(factor) && !excluded.includes(factor.factor_id))
+  const fractions = data.catalog.fractions.filter((item) => item.factors === selected.length)
 
   // Any change makes the preview out of date, so it is cleared.
   const update = (change: Partial<typeof DEFAULTS>) => {
@@ -119,7 +150,8 @@ export function NewDesignPage({ id }: { id: string }) {
             <label key={factor.factor_id} className="check">
               <input
                 type="checkbox"
-                checked={!excluded.includes(factor.factor_id)}
+                checked={selected.includes(factor)}
+                disabled={!usable(factor)}
                 onChange={(event) => {
                   setExcluded(
                     event.target.checked
@@ -131,7 +163,10 @@ export function NewDesignPage({ id }: { id: string }) {
               />
               <span>
                 {factor.name}
-                <small>{describeFactor(factor)}</small>
+                <small>
+                  {describeFactor(factor)}
+                  {!usable(factor) && '；不適用於所選方法'}
+                </small>
               </span>
             </label>
           ))}
@@ -146,14 +181,14 @@ export function NewDesignPage({ id }: { id: string }) {
                   setPreview(undefined)
                 }}
               >
-                {['D10', 'D09', 'D01'].map((key) => (
+                {['D10', 'D09', 'D01', 'D02', 'D03', 'D06'].map((key) => (
                   <option key={key} value={key}>
                     {METHOD_NAMES[key]}
                   </option>
                 ))}
               </select>
             </Field>
-            {method !== 'D01' && (
+            {method in form.center && (
               <Field label="中心點數" hint="重複的中心點用來估計純誤差">
                 <input
                   inputMode="numeric"
@@ -169,6 +204,66 @@ export function NewDesignPage({ id }: { id: string }) {
                 onChange={(e) => update({ replicates: e.target.value })}
               />
             </Field>
+            {method === 'D02' && fractions.length > 0 && (
+              <Field label="試驗規模" hint="解析度越高，效應之間的混淆越少">
+                <select value={form.screening} onChange={(e) => update({ screening: e.target.value })}>
+                  <option value="auto">自動選擇（建議）</option>
+                  {fractions.map((item) => (
+                    <option key={item.fraction} value={item.fraction}>
+                      {item.runs} 次，解析度 {roman(item.resolution)}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            )}
+            {method === 'D03' && (
+              <Field label="直交表">
+                <select value={form.array} onChange={(e) => update({ array: e.target.value })}>
+                  <option value="auto">自動選擇最小的直交表</option>
+                  {data.catalog.arrays.map((item) => (
+                    <option key={item.name} value={item.name}>
+                      {item.name}：{item.runs} 次
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            )}
+            {method === 'D06' && (
+              <>
+                <Field label="配方設計類型">
+                  <select value={form.mixture} onChange={(e) => update({ mixture: e.target.value })}>
+                    <option value="simplex_lattice">單體格子</option>
+                    <option value="simplex_centroid">單體形心</option>
+                    <option value="extreme_vertices">極端頂點（有上限限制時）</option>
+                  </select>
+                </Field>
+                {form.mixture === 'simplex_lattice' && (
+                  <Field label="格子階數">
+                    <select value={form.degree} onChange={(e) => update({ degree: e.target.value })}>
+                      {['1', '2', '3', '4'].map((value) => (
+                        <option key={value}>{value}</option>
+                      ))}
+                    </select>
+                  </Field>
+                )}
+                <Field label="配方總量" hint="比例填 1，百分比填 100，或填固定的總重量">
+                  <input
+                    inputMode="decimal"
+                    value={form.total}
+                    onChange={(e) => update({ total: e.target.value })}
+                  />
+                </Field>
+                <Field label="預定使用的模型">
+                  <select value={form.model} onChange={(e) => update({ model: e.target.value })}>
+                    {Object.entries(MODELS).map(([value, label]) => (
+                      <option key={value} value={value}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+              </>
+            )}
             {method === 'D10' && (
               <>
                 <Field label="軸點位置">
@@ -208,6 +303,16 @@ export function NewDesignPage({ id }: { id: string }) {
           </div>
           <details>
             <summary>進階選項</summary>
+            {method === 'D06' && (
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={form.axialPoints}
+                  onChange={(e) => update({ axialPoints: e.target.checked })}
+                />
+                加入內部點（頂點與中心的中點），讓三種成分都有的配方預測更可靠
+              </label>
+            )}
             <label className="check">
               <input
                 type="checkbox"
@@ -249,10 +354,11 @@ export function NewDesignPage({ id }: { id: string }) {
           title={`3. 確認設計：共 ${preview.result.design_size} 次試驗`}
           note={
             diagnostics &&
-            `二次模型的殘差自由度 ${diagnostics.residual_df}，其中失適性 ${diagnostics.lack_of_fit_df}、純誤差 ${diagnostics.pure_error_df}。`
+            `${preview.request.method === 'D06' ? MODELS[preview.request.design_options.model as string] : '二次'}模型的殘差自由度 ${diagnostics.residual_df}，其中失適性 ${diagnostics.lack_of_fit_df}、純誤差 ${diagnostics.pure_error_df}。`
           }
         >
           <Warnings items={preview.result.warnings} />
+          <DesignDetails details={preview.result.details} />
           <h3>試驗組合</h3>
           <RunTable runs={preview.result.design_matrix} factors={preview.request.factors} />
           <div className="actions">

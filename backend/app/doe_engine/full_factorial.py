@@ -17,7 +17,7 @@ def factor_levels(factor: dict[str, Any]) -> list[Any]:
     if kind not in ("continuous", "categorical"):
         raise DOEError(
             "DOE_INVALID_INPUT",
-            "全因子設計只支援連續與類別因子；配方成分請使用配方設計。",
+            "此方法只支援連續與類別因子；配方成分請使用配方設計。",
             factor=name,
             type=kind,
         )

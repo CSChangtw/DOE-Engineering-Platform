@@ -15,6 +15,7 @@ from app.services.mixes import (
     current_mixes,
     design_mixes,
     deviation_warnings,
+    mixture_total,
 )
 
 router = APIRouter(prefix="/mixes", tags=["mixes"])
@@ -48,7 +49,7 @@ def import_mixes(body: MixImport, session: SessionDep) -> MixImportResult:
                 "DOE_INVALID_INPUT", "設計中沒有這些試驗順序。", run_orders=[row.run_order]
             )
         where = f"試驗 {row.run_order}／拌次 {row.batch} "
-        check_factors(row.actual, coding, where.strip())
+        check_factors(row.actual, coding, where.strip(), mixture_total(design))
         key = (run.id, row.batch)
         if key in seen:
             raise DOEError("DOE_INVALID_INPUT", "同一拌次重複出現。", batch=where.strip())
