@@ -1,5 +1,7 @@
 """D06 mixture designs: simplex-lattice, simplex-centroid and extreme vertices.
 
+With other factors besides the components, see combined.py.
+
 The components always sum to a fixed total, so they cannot be varied independently and the
 factorial engines do not apply. Coded values are L-pseudocomponents: with lower bounds L and
 R = total - sum(L), component i is L_i + R × coded_i, and the coded values sum to one.
@@ -37,7 +39,7 @@ def parse_component(factor: dict[str, Any], total: float | None = None) -> Compo
     if factor.get("type", "continuous") != "mixture":
         raise DOEError(
             "DOE_INVALID_INPUT",
-            "配方設計只能使用配方成分；請排除其他因子，或把類型改為配方成分。",
+            "此配方設計只能使用配方成分；要加入其他因子，請用配方與製程合併設計（combined）。",
             factor=name,
         )
     extra = sorted({"levels", "limit_min", "limit_max"} & set(factor))
@@ -143,8 +145,30 @@ def constrained_region(
     return vertices * total, np.array(edges).reshape(-1, q) * total
 
 
-def _number(value: float) -> float:
+def rounded(value: float) -> float:
     return float(f"{value:.12g}") + 0.0
+
+
+def check_region(
+    names: list[str], low: np.ndarray, high: np.ndarray, total: float
+) -> list[str]:
+    """Reject bounds that leave no room to vary; report bounds that cannot be reached."""
+    slack = _TOLERANCE * total
+    if low.sum() >= total - slack or high.sum() <= total + slack:
+        raise DOEError(
+            "DOE_INFEASIBLE_DESIGN",
+            f"成分下限合計 {low.sum():g}、上限合計 {high.sum():g}，"
+            f"必須分別小於與大於配方總量 {total:g}，才有可調整的配方。",
+            sum_low=rounded(low.sum()), sum_high=rounded(high.sum()), total=total,
+        )
+    warnings = []
+    for name, a, b in zip(names, low, high, strict=True):
+        least, most = total - (high.sum() - b), total - (low.sum() - a)
+        if least > a + slack:
+            warnings.append(f"{name} 受其他成分上限影響，實際最低為 {least:g}，不是 {a:g}。")
+        if most < b - slack:
+            warnings.append(f"{name} 受其他成分下限影響，實際最高為 {most:g}，不是 {b:g}。")
+    return warnings
 
 
 class MixtureEngine(DesignEngine):
@@ -152,6 +176,11 @@ class MixtureEngine(DesignEngine):
 
     def generate(self, request: DesignRequest) -> DesignResult:
         options = request.options
+        process = [f for f in request.factors if f.get("type") != "mixture"]
+        if options.get("design") == "combined" or (process and "design" not in options):
+            from app.doe_engine.combined import generate_combined
+
+            return generate_combined(request)
         check_known(
             options,
             {"design", "degree", "total", "model", "center_points", "axial_points",
@@ -173,7 +202,7 @@ class MixtureEngine(DesignEngine):
         names = [component.name for component in components]
         low = np.array([component.low for component in components])
         high = np.array([component.high for component in components])
-        warnings = self._check_region(names, low, high, total)
+        warnings = check_region(names, low, high, total)
         spread = total - low.sum()
         q = len(names)
         # Without upper bounds that cut it off, the region is itself a simplex.
@@ -196,7 +225,7 @@ class MixtureEngine(DesignEngine):
                     "成分上限使可行範圍不是完整的單體，此設計的部分配方會超出上限；"
                     "請改用極端頂點設計。",
                     reachable_high=dict(
-                        zip(names, map(_number, low + spread), strict=True)
+                        zip(names, map(rounded, low + spread), strict=True)
                     ),
                 )
             degree = get_int(options, "degree", 2, 1)
@@ -230,8 +259,8 @@ class MixtureEngine(DesignEngine):
         points = [
             Point(
                 point_type,
-                {name: _number(x) for name, x in zip(names, z, strict=True)},
-                {name: _number(x) for name, x in zip(names, row, strict=True)},
+                {name: rounded(x) for name, x in zip(names, z, strict=True)},
+                {name: rounded(x) for name, x in zip(names, row, strict=True)},
             )
             for point_type, row, z in zip(types, rows, coded, strict=True)
         ]
@@ -245,31 +274,9 @@ class MixtureEngine(DesignEngine):
                 "center_points": center_points,
                 "mixture": {"total": float(total)},
                 "coding": {
-                    c.name: {"center": c.low, "unit": _number(spread)} for c in components
+                    c.name: {"center": c.low, "unit": rounded(spread)} for c in components
                 },
                 "diagnostics": diagnostics,
             },
             warnings + model_warnings,
         )
-
-    @staticmethod
-    def _check_region(
-        names: list[str], low: np.ndarray, high: np.ndarray, total: float
-    ) -> list[str]:
-        """Reject bounds that leave no room to vary; report bounds that cannot be reached."""
-        slack = _TOLERANCE * total
-        if low.sum() >= total - slack or high.sum() <= total + slack:
-            raise DOEError(
-                "DOE_INFEASIBLE_DESIGN",
-                f"成分下限合計 {low.sum():g}、上限合計 {high.sum():g}，"
-                f"必須分別小於與大於配方總量 {total:g}，才有可調整的配方。",
-                sum_low=_number(low.sum()), sum_high=_number(high.sum()), total=total,
-            )
-        warnings = []
-        for name, a, b in zip(names, low, high, strict=True):
-            least, most = total - (high.sum() - b), total - (low.sum() - a)
-            if least > a + slack:
-                warnings.append(f"{name} 受其他成分上限影響，實際最低為 {least:g}，不是 {a:g}。")
-            if most < b - slack:
-                warnings.append(f"{name} 受其他成分下限影響，實際最高為 {most:g}，不是 {b:g}。")
-        return warnings

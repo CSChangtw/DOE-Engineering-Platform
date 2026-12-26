@@ -82,12 +82,18 @@ def _constraints(session: SessionDep, design: Design) -> list[dict[str, Any]]:
     return found
 
 
-@router.post("", status_code=201)
-def create_optimization(body: OptimizationCreate, session: SessionDep) -> OptimizationRead:
+def prepare_optimizer(
+    body: OptimizationCreate, session: SessionDep
+) -> tuple[Design, dict[str, Analysis], DesignOptimizer]:
+    """Check the criteria against the design and its analyses."""
     design = get_by_public_id(session, Design, body.design_id)
     analyses = _load_analyses(session, body.criteria, design)
-    constraints = _constraints(session, design)
-    optimizer = DesignOptimizer(body.criteria, analyses, constraints)
+    return design, analyses, DesignOptimizer(body.criteria, analyses, _constraints(session, design))
+
+
+@router.post("", status_code=201)
+def create_optimization(body: OptimizationCreate, session: SessionDep) -> OptimizationRead:
+    design, analyses, optimizer = prepare_optimizer(body, session)
     result = optimizer.optimize(body.factor_limits, body.confirmation_batches, body.random_seed)
 
     outdated = outdated_notes(session, design, analyses)

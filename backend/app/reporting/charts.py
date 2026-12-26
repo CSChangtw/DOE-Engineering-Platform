@@ -100,6 +100,17 @@ def surface_pairs(analysis: Analysis) -> list[tuple[str, str]]:
         for name in names:
             if name in row["term"]:
                 size[name] = max(size[name], abs(row["estimate"]))
+    # The coefficients of a mixture's components matter only relative to each other.
+    components = analysis.result.get("mixture", {}).get("components", [])
+    level = {
+        row["term"]: row["estimate"]
+        for row in analysis.result["coefficients"]
+        if row["term"] in components
+    }
+    for name in components:
+        others = [abs(row["estimate"]) for row in analysis.result["coefficients"]
+                  if name in row["term"].split("×") and row["term"] != name]
+        size[name] = max([abs(level[name] - np.mean(list(level.values()))), *others])
     ranked = sorted(names, key=lambda name: -size[name])
     return sorted(combinations(ranked, 2), key=lambda pair: -size[pair[0]] - size[pair[1]])
 

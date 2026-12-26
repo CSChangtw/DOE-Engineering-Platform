@@ -18,7 +18,7 @@
 5. 建立 Agent / Skill 契約。
 6. 建立基本測試與 Docker 部署骨架。
 
-> 十種設計方法全部可用（D01 全因子、D02 部分因子、D03 田口直交表、D04 迴歸正交、D05 多項式迴歸、D06 配方設計、D07 均勻設計、D08 反應曲面法、D09 Box-Behnken、D10 中央合成），用法見 `documentation/DESIGN_ENGINES.md`。試驗數據、ANOVA 與二次迴歸見 `documentation/ANALYSIS.md`。操作介面見 `documentation/USER-MANUAL.md`。多目標最佳化見 `documentation/OPTIMIZATION.md`，實際配比與確認試驗見 `documentation/CONFIRMATION.md`，試驗報告見 `documentation/REPORTS.md`，HTTPS 部署、備份與還原見 `documentation/DEPLOYMENT.md`。方法推薦見 `documentation/RECOMMENDATION.md`。分析結果解讀見 `documentation/INTERPRETATION.md`。Agent 尚未實作。各方法須依方法規格逐一實作、驗證及建立測試案例後才能標示為可用。
+> 十種設計方法全部可用（D01 全因子、D02 部分因子、D03 田口直交表、D04 迴歸正交、D05 多項式迴歸、D06 配方設計、D07 均勻設計、D08 反應曲面法、D09 Box-Behnken、D10 中央合成），用法見 `documentation/DESIGN_ENGINES.md`。試驗數據、ANOVA 與二次迴歸見 `documentation/ANALYSIS.md`。操作介面見 `documentation/USER-MANUAL.md`。多目標最佳化見 `documentation/OPTIMIZATION.md`，實際配比與確認試驗見 `documentation/CONFIRMATION.md`，試驗報告見 `documentation/REPORTS.md`，HTTPS 部署、備份與還原見 `documentation/DEPLOYMENT.md`。方法推薦見 `documentation/RECOMMENDATION.md`。分析結果解讀見 `documentation/INTERPRETATION.md`。AI 助理見 `documentation/AGENT.md`。各方法須依方法規格逐一實作、驗證及建立測試案例後才能標示為可用。
 
 ## 本機啟動（Backend）
 ```bash

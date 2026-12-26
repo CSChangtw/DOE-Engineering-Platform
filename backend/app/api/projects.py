@@ -102,15 +102,7 @@ def get_project(project_id: str, session: SessionDep) -> ProjectRead:
 @router.post("/{project_id}/factors", status_code=201, tags=["factors"])
 def create_factor(project_id: str, body: FactorCreate, session: SessionDep) -> FactorRead:
     project = get_by_public_id(session, Project, project_id)
-    _check_factor(body)
-    factor = Factor(
-        project_id=project.id,
-        level_rows=[
-            FactorLevel(position=position, value=value)
-            for position, value in enumerate(body.levels or [])
-        ],
-        **body.model_dump(exclude={"levels"}),
-    )
+    factor = build_factor(project, body)
     session.add(factor)
     try:
         session.commit()
@@ -118,6 +110,19 @@ def create_factor(project_id: str, body: FactorCreate, session: SessionDep) -> F
         session.rollback()
         raise DOEError("DOE_CONFLICT", "專案中已有同名因子。", factor=body.name) from exc
     return _factor_read(factor)
+
+
+def build_factor(project: Project, body: FactorCreate) -> Factor:
+    """Check a factor without storing it."""
+    _check_factor(body)
+    return Factor(
+        project_id=project.id,
+        level_rows=[
+            FactorLevel(position=position, value=value)
+            for position, value in enumerate(body.levels or [])
+        ],
+        **body.model_dump(exclude={"levels"}),
+    )
 
 
 @router.get("/{project_id}/factors", tags=["factors"])
@@ -162,6 +167,16 @@ def create_constraint(
 ) -> ConstraintRead:
     """Limit a combination of factors, for every design made in the project from now on."""
     project = get_by_public_id(session, Project, project_id)
+    row = build_constraint(session, project, body)
+    session.add(row)
+    session.commit()
+    return _constraint_read(row, _factor_names(session, project))
+
+
+def build_constraint(
+    session: SessionDep, project: Project, body: ConstraintCreate
+) -> FactorConstraint:
+    """Check a limit against the project without storing it."""
     constraint = parse_constraint(body.model_dump())
     factors = session.scalars(select(Factor).where(Factor.project_id == project.id)).all()
     check_against_factors(
@@ -176,12 +191,9 @@ def create_constraint(
         raise DOEError("DOE_CONFLICT", f"專案中已有限制「{constraint.label}」。")
     if len(existing) >= MAX_CONSTRAINTS:
         raise DOEError("DOE_INVALID_INPUT", f"每個專案最多 {MAX_CONSTRAINTS} 個限制。")
-    row = FactorConstraint(
+    return FactorConstraint(
         project_id=project.id, terms=constraint.terms, low=constraint.low, high=constraint.high
     )
-    session.add(row)
-    session.commit()
-    return _constraint_read(row, {f.name for f in factors})
 
 
 @router.get("/{project_id}/constraints", tags=["factors"])

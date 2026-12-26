@@ -41,14 +41,14 @@ function integer(label: string, text: string): number {
   return value
 }
 
-export function buildOptions(method: string, form: DesignForm, factorCount: number) {
+export function buildOptions(method: string, form: DesignForm, factorCount: number, combined = false) {
   const options: Record<string, unknown> = {
     replicates: integer('重複次數', form.replicates),
     randomize: form.randomize,
   }
   if (form.blocking) options.blocking = 'replicate'
   if (form.randomize && form.seed.trim()) options.random_seed = integer('亂數種子', form.seed)
-  if (method in form.center) options.center_points = integer('中心點數', form.center[method])
+  if (method in form.center && !combined) options.center_points = integer('中心點數', form.center[method])
   if (method === 'D02' && form.screening !== 'auto') options.fraction = Number(form.screening)
   if (method === 'D04') options.order = Number(form.order)
   if (method === 'D05') {
@@ -71,6 +71,18 @@ export function buildOptions(method: string, form: DesignForm, factorCount: numb
   if (method === 'D06') {
     const total = parseNumber(form.total)
     if (total === null || !Number.isFinite(total)) throw new ApiError('配方總量必須是數值。')
+    if (combined) {
+      Object.assign(options, {
+        design: 'combined',
+        total,
+        model: form.model,
+        interactions: form.polynomialInteractions,
+        criterion: form.criterion,
+        repeats: integer('重複點數', form.repeats),
+      })
+      if (form.runs.trim()) options.runs = integer('試驗次數', form.runs)
+      return options
+    }
     Object.assign(options, {
       design: form.mixture,
       total,
@@ -99,15 +111,15 @@ export function formFrom(method: string, options: Record<string, unknown>): Desi
   form.replicates = text('replicates', form.replicates)
   if (method in form.center) form.center = { ...form.center, [method]: text('center_points', form.center[method]) }
   if (method === 'D04') form.order = text('order', form.order)
-  if (method === 'D05') {
-    form.polynomial = text('model', form.polynomial)
+  if (method === 'D05') form.polynomial = text('model', form.polynomial)
+  if (method === 'D05' || options.design === 'combined') {
     form.polynomialInteractions = options.interactions !== false
     form.criterion = text('criterion', form.criterion)
     form.runs = text('runs', '')
     form.repeats = text('repeats', form.repeats)
   }
   if (method === 'D06') {
-    form.mixture = text('design', form.mixture)
+    if (options.design !== 'combined') form.mixture = text('design', form.mixture)
     form.degree = text('degree', form.degree)
     form.total = text('total', form.total)
     form.model = text('model', form.model)

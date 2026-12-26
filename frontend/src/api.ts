@@ -30,6 +30,39 @@ export interface AuditEntry {
   details: Record<string, unknown>
 }
 
+export interface AgentStatus {
+  configured: boolean
+  model: string | null
+  tokens_this_month: number
+  monthly_limit: number
+}
+
+export interface AgentAction {
+  action_id: string
+  tool: string
+  status: 'done' | 'error' | 'pending' | 'confirmed' | 'rejected' | 'replaced' | 'failed'
+  summary: string
+  notes: string[]
+  input: Record<string, unknown>
+  result_id: string | null
+}
+
+export interface AgentTaskSummary {
+  task_id: string
+  project_id: string
+  title: string
+  status: 'running' | 'idle' | 'failed'
+  created_at: string
+  created_by: string | null
+  pending: number
+}
+
+export interface AgentTask extends AgentTaskSummary {
+  error: string | null
+  can_continue: boolean
+  entries: { source: 'user' | 'assistant'; text: string; created_at: string; actions: AgentAction[] }[]
+}
+
 export interface BackupStatus {
   configured: boolean
   healthy: boolean
@@ -61,6 +94,12 @@ export interface FactorSpec {
 
 export interface Factor extends FactorSpec {
   factor_id: string
+}
+
+/** `components` is given only when other factors take part. */
+export interface Mixture {
+  total: number
+  components?: string[]
 }
 
 /** low <= sum of multiplier × factor <= high */
@@ -143,7 +182,7 @@ export interface DesignPreview {
     array?: string
     columns?: Record<string, number>
     /** D06 */
-    mixture?: { total: number }
+    mixture?: Mixture
     model?: string
     /** D04, D05, D07 and D08 */
     suggested_model?: ModelChoice
@@ -318,7 +357,7 @@ export interface Analysis extends AnalysisSummary {
     coding: Record<string, { center: number; unit: number }>
     /** Absent in analyses made before actual proportions could be recorded. */
     measured_batches?: number
-    mixture?: { total: number }
+    mixture?: Mixture
     constraints?: (ConstraintSpec & { label: string })[]
     /** Quadratic models; null when each category has its own surface. */
     canonical?: {

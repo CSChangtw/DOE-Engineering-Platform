@@ -98,6 +98,14 @@ def public_observations(observations: list[dict[str, Any]]) -> list[dict[str, An
 
 @router.post("", status_code=201)
 def create_analysis(body: AnalysisCreate, session: SessionDep) -> AnalysisRead:
+    analysis = build_analysis(body, session)
+    session.add(analysis)
+    session.commit()
+    return _read(analysis)
+
+
+def build_analysis(body: AnalysisCreate, session: SessionDep) -> Analysis:
+    """Fit the model without storing it."""
     design = get_by_public_id(session, Design, body.design_id)
     if body.project_id not in (None, public_id(Project, design.project_id)):
         raise DOEError("DOE_INVALID_INPUT", "設計不屬於指定的專案。", project_id=body.project_id)
@@ -109,7 +117,7 @@ def create_analysis(body: AnalysisCreate, session: SessionDep) -> AnalysisRead:
         result["warnings"].append(f"依使用者指定排除 {len(body.exclude)} 筆數據，原因見 request。")
     _drop_sections(result, body.analysis_options)
 
-    analysis = Analysis(
+    return Analysis(
         design_id=design.id,
         response=body.response,
         age_days=age_days,
@@ -118,9 +126,6 @@ def create_analysis(body: AnalysisCreate, session: SessionDep) -> AnalysisRead:
         data=observations,
         result=result,
     )
-    session.add(analysis)
-    session.commit()
-    return _read(analysis)
 
 
 @router.get("")

@@ -26,7 +26,7 @@ const HINTS: Record<string, string> = {
   D03: '用標準直交表以較少試驗比較各因子的水準，可做 S/N 比分析。適合每個因子 2–5 個水準。',
   D04: '2–8 個連續因子，讓各迴歸係數的估計互不影響。二次設計的高低水準就是最外側的試驗點。',
   D05: '1–8 個因子，可含類別因子。由電腦依指定的模型選出試驗點，試驗次數可自訂。',
-  D06: '3–8 個配方成分，用量合計固定，例如膠結材中水泥、爐石粉與飛灰的比例。',
+  D06: '3–8 個配方成分，用量合計固定，例如膠結材中水泥、爐石粉與飛灰的比例。可以同時選入水膠比、養護等其他因子，由電腦選出合併的試驗點。',
   D07: '2–8 個因子，以很少的試驗平均分散在整個範圍，每個因子可有很多水準。適合初步探索。',
   D08: '2–8 個連續因子，分兩階段：先找出改善方向，再於最佳區域附近建立二次曲面。',
   D09: '3–7 個連續因子，用於二次模型，不包含所有因子同時處於極端的組合。',
@@ -52,10 +52,13 @@ export function NewDesignPage({ id }: { id: string }) {
   const reveal = useRef(false)
   if (!data) return <Loading error={error} />
   const mixtures = data.factors.filter((factor) => factor.type === 'mixture')
-  // Components suit only mixture designs, and other factors only the other designs.
-  const method = picked ?? (mixtures.length > 0 && mixtures.length === data.factors.length ? 'D06' : 'D10')
-  const usable = (factor: Factor) => (factor.type === 'mixture') === (method === 'D06')
+  // Components suit only mixture designs. Other factors can join them there, or use other designs.
+  const method = picked ?? (mixtures.length >= 3 || (mixtures.length > 0 && mixtures.length === data.factors.length) ? 'D06' : 'D10')
+  const usable = (factor: Factor) =>
+    method === 'D06' ? mixtures.length > 0 : factor.type !== 'mixture'
   const selected = data.factors.filter((factor) => usable(factor) && !excluded.includes(factor.factor_id))
+  const process = selected.filter((factor) => factor.type !== 'mixture')
+  const combined = method === 'D06' && process.length > 0
   const limits = data.constraints.filter(({ terms }) =>
     Object.keys(terms).every((name) => selected.some((factor) => factor.name === name)),
   )
@@ -75,7 +78,7 @@ export function NewDesignPage({ id }: { id: string }) {
       project_id: id,
       method,
       factors,
-      design_options: buildOptions(method, form, selected.length),
+      design_options: buildOptions(method, form, selected.length, combined),
     }
     const result = await post<DesignPreview>('designs/preview', request)
     // Keep the seed and the limits, so that what is saved is exactly what was previewed.
@@ -163,7 +166,7 @@ export function NewDesignPage({ id }: { id: string }) {
                 ))}
               </select>
             </Field>
-            {method in form.center && (
+            {method in form.center && !combined && (
               <Field label="中心點數" hint="重複的中心點用來估計純誤差">
                 <input
                   inputMode="numeric"
@@ -200,14 +203,16 @@ export function NewDesignPage({ id }: { id: string }) {
               </Field>
             )}
             {method === 'D05' && (
+              <Field label="目標模型">
+                <select value={form.polynomial} onChange={(e) => update({ polynomial: e.target.value })}>
+                  <option value="linear">一次</option>
+                  <option value="quadratic">二次</option>
+                  <option value="cubic">三次</option>
+                </select>
+              </Field>
+            )}
+            {(method === 'D05' || combined) && (
               <>
-                <Field label="目標模型">
-                  <select value={form.polynomial} onChange={(e) => update({ polynomial: e.target.value })}>
-                    <option value="linear">一次</option>
-                    <option value="quadratic">二次</option>
-                    <option value="cubic">三次</option>
-                  </select>
-                </Field>
                 <Field label="選點準則">
                   <select value={form.criterion} onChange={(e) => update({ criterion: e.target.value })}>
                     <option value="D">D-optimal（係數估計最準）</option>
@@ -285,14 +290,16 @@ export function NewDesignPage({ id }: { id: string }) {
             )}
             {method === 'D06' && (
               <>
-                <Field label="配方設計類型">
-                  <select value={form.mixture} onChange={(e) => update({ mixture: e.target.value })}>
-                    <option value="simplex_lattice">單體格子</option>
-                    <option value="simplex_centroid">單體形心</option>
-                    <option value="extreme_vertices">極端頂點（有上限限制時）</option>
-                  </select>
-                </Field>
-                {form.mixture === 'simplex_lattice' && (
+                {!combined && (
+                  <Field label="配方設計類型">
+                    <select value={form.mixture} onChange={(e) => update({ mixture: e.target.value })}>
+                      <option value="simplex_lattice">單體格子</option>
+                      <option value="simplex_centroid">單體形心</option>
+                      <option value="extreme_vertices">極端頂點（有上限限制時）</option>
+                    </select>
+                  </Field>
+                )}
+                {!combined && form.mixture === 'simplex_lattice' && (
                   <Field label="格子階數">
                     <select value={form.degree} onChange={(e) => update({ degree: e.target.value })}>
                       {['1', '2', '3', '4'].map((value) => (
@@ -358,17 +365,17 @@ export function NewDesignPage({ id }: { id: string }) {
           </div>
           <details>
             <summary>進階選項</summary>
-            {method === 'D05' && (
+            {(method === 'D05' || combined) && (
               <label className="check">
                 <input
                   type="checkbox"
                   checked={form.polynomialInteractions}
                   onChange={(e) => update({ polynomialInteractions: e.target.checked })}
                 />
-                目標模型包含二因子交互作用
+                {combined ? '目標模型包含交互作用（配方與其他因子之間，以及其他因子彼此之間）' : '目標模型包含二因子交互作用'}
               </label>
             )}
-            {method === 'D06' && (
+            {method === 'D06' && !combined && (
               <label className="check">
                 <input
                   type="checkbox"

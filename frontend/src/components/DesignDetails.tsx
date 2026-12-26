@@ -74,13 +74,14 @@ function MethodDetails({ details }: { details: DesignPreview['details'] }) {
       </p>
     )
   }
-  if (details.mixture) {
+  if (details.mixture && !details.optimality) {
     return <p className="note">每個配方的成分合計為 {details.mixture.total}。</p>
   }
   if (details.optimality) {
     const { criterion, candidates, repeats, d_efficiency, average_variance, max_variance } = details.optimality
     return (
       <p className="note">
+        {details.mixture && `每個配方的成分（${details.mixture.components!.join('、')}）合計為 ${details.mixture.total}。`}
         以 {criterion}-optimal 準則從 {candidates} 個候選組合中選出，其中 {repeats} 次為重複點；D 效率{' '}
         {num(d_efficiency, 3)}%，平均預測變異 {num(average_variance, 3)}、最大 {num(max_variance, 3)}
         （以單一拌次的誤差變異為 1）。

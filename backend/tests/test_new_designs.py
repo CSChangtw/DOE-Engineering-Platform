@@ -320,7 +320,7 @@ YARN_Y = [11.0, 12.4, 15.0, 14.8, 16.1, 8.8, 10.0, 10.0, 9.7, 11.8, 16.8, 16.0, 
 
 def test_yarn_matches_r_and_cornell():
     c = [1 - a - b for a, b in zip(YARN_A, YARN_B, strict=True)]
-    factors = [FactorData("a", YARN_A), FactorData("b", YARN_B), FactorData("c", c)]
+    factors = [FactorData(n, x, component=True) for n, x in (("a", YARN_A), ("b", YARN_B), ("c", c))]
     cells = [f"{a} {b}" for a, b in zip(YARN_A, YARN_B, strict=True)]
     result = fit_model(factors, YARN_Y, cells, mixture="quadratic")
     check_mixture(result, "yarn", 3)
@@ -334,7 +334,7 @@ def test_special_cubic_with_blocks_matches_r():
     rows = [(1, 0, 0), (0, 1, 0), (0, 0, 1), (.5, .5, 0), (.5, 0, .5), (0, .5, .5),
             (1 / 3, 1 / 3, 1 / 3)] * 2
     y = [30.1, 42.3, 25.7, 41.0, 33.9, 30.2, 44.5, 31.6, 43.1, 27.9, 41.5, 35.8, 32.6, 45.2]
-    factors = [FactorData(n, [row[i] for row in rows]) for i, n in enumerate("abc")]
+    factors = [FactorData(n, [row[i] for row in rows], component=True) for i, n in enumerate("abc")]
     result = fit_model(factors, y, [str(r) for r in rows], [1] * 7 + [2] * 7,
                        mixture="special_cubic")
     check_mixture(result, "cubic", 4)

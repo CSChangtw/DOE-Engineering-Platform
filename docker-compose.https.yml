@@ -18,6 +18,9 @@ services:
       FORWARDED_ALLOW_IPS: "*"
       TOKEN_HOURS: ${TOKEN_HOURS:-12}
       BACKUP_DIR: /backups
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      AGENT_MODEL: ${AGENT_MODEL:-}
+      AGENT_MONTHLY_TOKENS: ${AGENT_MONTHLY_TOKENS:-3000000}
     volumes:
       - doe_data:/data
       - ${BACKUP_PATH:-./backups}:/backups:ro

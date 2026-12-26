@@ -27,6 +27,7 @@ from app.schemas.confirmation import ConfirmationRead
 from app.schemas.mix import MixRead
 from app.schemas.optimization import OptimizationRead
 from app.services.interpretation import interpret
+from app.statistics.regression import BLEND
 
 TIMEZONE = ZoneInfo(os.getenv("REPORT_TIMEZONE", "Asia/Taipei"))
 ALPHA = 0.05
@@ -49,6 +50,7 @@ MIXTURE_DESIGNS = {
     "simplex_lattice": "單體格子",
     "simplex_centroid": "單體形心",
     "extreme_vertices": "極端頂點",
+    "combined": "配方與製程合併",
 }
 MODELS = {"linear": "一次", "quadratic": "二次", "cubic": "三次", "special_cubic": "特殊三次"}
 SIGNAL_GOALS = {"larger": "望大", "smaller": "望小", "nominal": "望目"}
@@ -363,7 +365,7 @@ class Report:
                 Paragraph(
                     f"以 {choice['criterion']}-optimal 準則，從 {choice['candidates']} 個候選組合中"
                     f"選出，目標模型為{MODELS[model['type']]}模型"
-                    + ("，含二因子交互作用" if model["include_interactions"] else "")
+                    + ("，含交互作用" if model["include_interactions"] else "，不含交互作用")
                     + f"；其中 {choice['repeats']} 次為重複點。D 效率 "
                     f"{num(choice['d_efficiency'], 3)}%，平均預測變異 "
                     f"{num(choice['average_variance'], 3)}（以單一拌次的誤差變異為 1）。"
@@ -399,11 +401,14 @@ class Report:
                 )
             )
         if "mixture" in details:
+            total = num(details["mixture"]["total"])
+            components = details["mixture"].get("components")
             self.add(
                 Paragraph(
-                    f"配方類型為{MIXTURE_DESIGNS[details['design']]}，各成分合計固定為 "
-                    f"{num(details['mixture']['total'])}，設計用於估計"
-                    f"{MODELS[details['model']]} Scheffé 模型。"
+                    f"配方類型為{MIXTURE_DESIGNS[details['design']]}，"
+                    + (f"成分{'、'.join(components)}" if components else "各成分")
+                    + f"合計固定為 {total}，設計用於估計{MODELS[details['model']]} Scheffé 模型"
+                    + ("加上其他因子。" if components else "。")
                 )
             )
 
@@ -478,7 +483,11 @@ class Report:
     def _model(self, analysis: Analysis) -> str:
         model = analysis.request["model"]
         if "mixture" in analysis.result:
-            return f"{MODELS[model['type']]} Scheffé 配方模型"
+            text = f"{MODELS[model['type']]} Scheffé 配方模型"
+            if "components" not in analysis.result["mixture"]:
+                return text
+            crossed = "含" if model["include_interactions"] else "不含"
+            return f"{text}加上其他因子，{crossed}交互作用"
         text = f"{MODELS[model['type']]}迴歸模型，"
         if not model["include_interactions"]:
             return text + "不含二因子交互作用"
@@ -747,6 +756,14 @@ class Report:
         )
         if lack.get("note"):
             self.add(Paragraph(f"失適性：{lack['note']}", "note"))
+        if any(row["source"].startswith(f"{BLEND}×") for row in result["anova"]):
+            self.add(
+                Paragraph(
+                    "其他因子的列檢定它在所有配方下的影響；「配方×因子」檢定這個影響是否隨配方改變。"
+                    "兩列的平方和有重疊，不可相加。",
+                    "note",
+                )
+            )
         self.add(
             Paragraph(
                 "統計顯著表示不太可能是隨機誤差，不代表影響大到有工程意義，請同時看係數大小。",

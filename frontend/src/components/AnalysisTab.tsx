@@ -15,6 +15,9 @@ export function AnalysisTab({ design, datasets }: { design: Design; datasets: Da
   // Two-level factors cannot support squared terms, so start such designs with a linear model.
   const curved = design.design_matrix.some((run) => Object.values(run.coded).some((x) => Math.abs(x) !== 1))
   const mixture = design.details.mixture !== undefined
+  // With other factors, interactions are a choice again: all of them or none.
+  const combined = design.details.mixture?.components !== undefined
+  const scheffe = mixture && !combined
   // A cubic term needs four settings of a continuous factor.
   const cubic = design.factors.some(
     ({ name, type }) =>
@@ -45,7 +48,7 @@ export function AnalysisTab({ design, datasets }: { design: Design; datasets: Da
       age_days: dataset!.age_days,
       model: {
         type,
-        include_interactions: mixture || interactions !== 'none',
+        include_interactions: scheffe || interactions !== 'none',
         interactions: !mixture && interactions === 'chosen' ? pairs : null,
       },
       use_actual_settings: useActual,
@@ -59,7 +62,7 @@ export function AnalysisTab({ design, datasets }: { design: Design; datasets: Da
     <>
       {design.role !== 'viewer' && <Card title="執行分析" note={
         mixture
-          ? '使用 Scheffé 配方模型，以拌次平均值為分析單位。'
+          ? `使用 Scheffé 配方模型${combined ? '加上其他因子' : ''}，以拌次平均值為分析單位。`
           : '以拌次平均值為分析單位，同拌次的試體不算獨立重複。'
       }>
         {!dataset ? (
@@ -97,14 +100,14 @@ export function AnalysisTab({ design, datasets }: { design: Design; datasets: Da
                   {mixture && <option value="special_cubic">特殊三次（加入三成分混合項）</option>}
                 </select>
               </Field>
-              {!mixture && (
-                <Field label="二因子交互作用">
+              {!scheffe && (
+                <Field label={combined ? '交互作用（含配方與其他因子）' : '二因子交互作用'}>
                   <select
                     value={interactions}
                     onChange={(event) => setInteractions(event.target.value as typeof interactions)}
                   >
                     <option value="all">全部納入</option>
-                    <option value="chosen">自行選擇</option>
+                    {!combined && <option value="chosen">自行選擇</option>}
                     <option value="none">不納入</option>
                   </select>
                 </Field>

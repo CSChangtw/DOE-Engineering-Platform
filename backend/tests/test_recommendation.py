@@ -145,11 +145,16 @@ def test_explanations():
 
 @pytest.mark.parametrize(
     "factors",
-    [[], [WB, WB], [WB | {"high": 0.1}], [WB, *parts((0, 1), (0, 1))], [CURING | {"levels": ["a"]}]],
+    [[], [WB, WB], [WB | {"high": 0.1}], [CURING | {"levels": ["a"]}]],
 )
 def test_bad_factors_are_reported_once(factors):
     with pytest.raises(DOEError):
         ask(factors)
+
+
+def test_two_components_are_too_few_to_combine():
+    result = ask([WB, *parts((0, 1), (0, 1))])
+    assert result["recommendations"] == [] and "取代率" in why_not(result)["D06"]
 
 
 def test_api(client, project):

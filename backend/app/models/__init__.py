@@ -1,5 +1,6 @@
 """Importing this package registers every table on Base.metadata."""
 
+from app.models.agent import AgentAction, AgentMessage, AgentTask
 from app.models.analysis import Analysis
 from app.models.confirmation import Confirmation, ConfirmationMix, ConfirmationValue
 from app.models.constraint import FactorConstraint
@@ -13,6 +14,9 @@ from app.models.signal import SignalAnalysis
 from app.models.user import AuditLog, AuthToken, ProjectMember, User
 
 __all__ = [
+    "AgentAction",
+    "AgentMessage",
+    "AgentTask",
     "Analysis",
     "AuditLog",
     "AuthToken",

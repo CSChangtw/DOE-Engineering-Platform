@@ -7,6 +7,8 @@ from sqlalchemy.orm import Session
 from app.api.access import allowed
 from app.doe_engine.errors import DOEError
 from app.models import (
+    AgentAction,
+    AgentTask,
     Analysis,
     BatchMix,
     Confirmation,
@@ -38,6 +40,8 @@ _PREFIXES = {
     ConfirmationValue: "CVL",
     User: "USR",
     Report: "RPT",
+    AgentTask: "AGT",
+    AgentAction: "ACT",
 }
 
 

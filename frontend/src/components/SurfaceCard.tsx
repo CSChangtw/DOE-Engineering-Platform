@@ -16,8 +16,11 @@ export function SurfaceCard({ analysis, design }: { analysis: Analysis; design: 
   const mixture = analysis.result.mixture
   const limits = analysis.result.constraints
   const rest = names.filter((name) => name !== axes.x && name !== axes.y)
-  const [chosen, setBalance] = useState(rest[0])
-  const balance = mixture ? (rest.includes(chosen) ? chosen : rest[0]) : undefined
+  // Only components can make up the rest of the total.
+  const components = mixture ? (mixture.components ?? names) : []
+  const spare = rest.filter((name) => components.includes(name))
+  const [chosen, setBalance] = useState(spare[0])
+  const balance = spare.includes(chosen) ? chosen : spare[0]
   const others = rest.filter((name) => name !== balance)
   const settings = Object.fromEntries(
     others.filter((name) => name in fixed).map((name) => [name, fixed[name]]),
@@ -80,23 +83,23 @@ export function SurfaceCard({ analysis, design }: { analysis: Analysis; design: 
       .map((run) => run.actual[name] as number)
       .filter((value) => value >= low && value <= high)
     const center = Number(analysis.result.coding[name].center.toPrecision(12))
-    return [...new Set(mixture ? values : [...values, center])].sort((a, b) => a - b)
+    return [...new Set(components.includes(name) ? values : [...values, center])].sort((a, b) => a - b)
   }
 
   return (
     <Card
       title={`反應曲面：${label}`}
       note={`顏色越深，模型預測值越高。${
-        balance ? `其餘用量由${balance}補足總量，空白處是不可行的配方。` : limits ? '空白處不符合限制或離試驗點太遠，不提供預測。' : '空白處離試驗點太遠，不提供預測。'
+        balance ? `其餘用量由${balance}補足總量，空白處是不可行的配方${components.length < names.length ? '，或離試驗點太遠' : ''}。` : limits ? '空白處不符合限制或離試驗點太遠，不提供預測。' : '空白處離試驗點太遠，不提供預測。'
       }這是模型預測值，不是實測值，採用前請做確認試驗。`}
     >
       <div className="form">
         <Field label="橫軸">{axisSelect('x', 'y')}</Field>
         <Field label="縱軸">{axisSelect('y', 'x')}</Field>
-        {balance && rest.length > 1 && (
+        {balance && spare.length > 1 && (
           <Field label="補足總量的成分">
             <select value={balance} onChange={(event) => setBalance(event.target.value)}>
-              {rest.map((name) => (
+              {spare.map((name) => (
                 <option key={name}>{name}</option>
               ))}
             </select>

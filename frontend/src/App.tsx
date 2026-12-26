@@ -5,6 +5,8 @@ import { Card, ErrorBox } from './components/ui'
 import { useAction, useRoute } from './hooks'
 import { AccountPage } from './pages/AccountPage'
 import { AnalysisPage } from './pages/AnalysisPage'
+import { AssistantPage } from './pages/AssistantPage'
+import { ConversationPage } from './pages/ConversationPage'
 import { ConfirmationPage } from './pages/ConfirmationPage'
 import { DesignPage } from './pages/DesignPage'
 import { NewDesignPage } from './pages/NewDesignPage'
@@ -19,6 +21,8 @@ function Page({ route }: { route: string[] }) {
   const user = useUser()
   if (!section) return <ProjectsPage />
   if (section === 'projects' && id && tab === 'new-design') return <NewDesignPage key={id} id={id} />
+  if (section === 'projects' && id && tab === 'assistant') return <AssistantPage key={id} id={id} />
+  if (section === 'assistant' && id) return <ConversationPage key={id} id={id} />
   if (section === 'projects' && id) return <ProjectPage key={id} id={id} />
   if (section === 'designs' && id) return <DesignPage key={id} id={id} tab={tab ?? 'runs'} />
   if (section === 'analysis' && id) return <AnalysisPage key={id} id={id} />

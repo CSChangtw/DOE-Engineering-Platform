@@ -164,3 +164,35 @@ cubic1 <- data.frame(
 cubic1$cell <- factor(paste(cubic1$a, cubic1$b))
 cubic1$b <- factor(cubic1$b)
 report("polynomial", cubic1, y ~ a + b + a:b + I(a^2) + I(a^3))
+
+# Made-up mixture with process factors: a continuous z and a categorical g with three levels.
+mixes <- rbind(diag(3), c(.5, .5, 0), c(.5, 0, .5), c(0, .5, .5), rep(1/3, 3))
+i <- rep(1:7, 6)
+z <- rep(c(-1, 0, 1, 1, -1, 0), each = 7)
+g <- (seq_along(i) + (seq_along(i) - 1) %/% 7) %% 3 + 1
+combined <- data.frame(a = mixes[i, 1], b = mixes[i, 2], c = mixes[i, 3], z = z,
+  g1 = c(1, 0, -1)[g], g2 = c(0, 1, -1)[g])
+combined$y <- with(combined, 40 * a + 30 * b + 22 * c + 25 * a * b - 3 * z * a - 6 * z * c -
+  2 * z^2 + 2 * g1 - g2 + 1.5 * z * g1) + sin(1:42 * 2.3) * 1.2
+blend <- "a + b + c + a:b + a:c + b:c"
+xz <- "a:z + b:z + c:z"; xg <- "a:g1 + a:g2 + b:g1 + b:g2 + c:g1 + c:g2"
+zg <- "z:g1 + z:g2"; zz <- "I(z^2)"
+model <- function(...) lm(terms(as.formula(paste("y ~ 0 +", paste(c(...), collapse = " + "))),
+                               keep.order = TRUE), combined)
+full <- model(blend, xz, xg, zg, zz)
+emit("combined", paste0("coef", seq_along(coef(full))), coef(full))
+emit("combined", paste0("se", seq_along(coef(full))), coef(summary(full))[, 2])
+parts <- list(linear = model("1", "a:b + a:c + b:c", xz, xg, zg, zz) , z = model(blend, xg, zg, zz),
+              mix_z = model(blend, "z", xg, zg, zz), g = model(blend, xz, zg, zz),
+              mix_g = model(blend, xz, "g1 + g2", zg, zz), zg = model(blend, xz, xg, zz),
+              zz = model(blend, xz, xg, zg))
+for (name in names(parts)) {
+  t <- anova(parts[[name]], full)
+  emit("combined", paste0(name, c("_ss", "_df", "_p")), c(t[2, "Sum of Sq"], t[2, "Df"], t[2, "Pr(>F)"]))
+}
+t <- anova(lm(y ~ 1, combined), full)
+emit("combined", c("model_ss", "model_df", "model_p"), c(t[2, "Sum of Sq"], t[2, "Df"], t[2, "Pr(>F)"]))
+new <- data.frame(a = .2, b = .3, c = .5, z = .4, g1 = 0, g2 = 1)
+emit("combined", c("fit", "batch_low", "batch_high"), predict(full, new, interval = "prediction"))
+plain <- model(blend, "z", "g1 + g2", zz)
+emit("combined_plain", paste0("coef", seq_along(coef(plain))), coef(plain))

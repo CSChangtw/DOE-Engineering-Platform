@@ -10,13 +10,13 @@ from typing import Any
 from app.doe_engine.errors import DOEError
 from app.models import BatchMix, Design
 from app.schemas.analysis import ModelSpec
-from app.services.mixes import continuous_coding, mixture_total, to_total
+from app.services.mixes import continuous_coding, design_blend
 from app.services.responses import ResponseContext
 from app.statistics.descriptive import describe
 from app.statistics.regression import DEGREES, FactorData, fit_model
 from app.statistics.surface import canonical_analysis, steepest_path
 
-ANALYSIS_VERSION = "1.5.0"
+ANALYSIS_VERSION = "1.6.0"
 
 
 def batch_observations(
@@ -26,7 +26,7 @@ def batch_observations(
 
     Batches with a recorded mix get its actual settings, and keep the design's as `planned`.
     """
-    coding, total = continuous_coding(design), mixture_total(design)
+    coding, blend = continuous_coding(design), design_blend(design)
     batches: dict[int, dict[str, Any]] = {}
     for row in rows:
         batch = batches.setdefault(
@@ -51,7 +51,9 @@ def batch_observations(
         values = [specimen["value"] for specimen in batch["specimens"]]
         batch["mean"] = sum(values) / len(values)
     for key in batches.keys() & mixes.keys():
-        batch, actual = batches[key], to_total(mixes[key].actual, total)
+        batch, actual = batches[key], mixes[key].actual
+        if blend is not None:
+            actual = blend.scaled(actual)
         batch["planned"] = {"actual": batch["actual"], "coded": batch["coded"]}
         batch["mix_id"] = mixes[key].id
         batch["coded"] = {
@@ -66,14 +68,19 @@ def batch_observations(
 
 
 def _model_options(design: Design, model: ModelSpec) -> dict[str, Any]:
-    if mixture_total(design) is not None:
-        if not model.include_interactions or model.interactions is not None:
+    if (blend := design_blend(design)) is not None:
+        combined = len(blend.components) < len(design.factors)
+        if combined and model.interactions is not None:
+            raise DOEError(
+                "DOE_MODEL_INVALID", "配方與製程合併設計只能選擇全部納入或不納入交互作用。"
+            )
+        if not combined and (not model.include_interactions or model.interactions is not None):
             raise DOEError(
                 "DOE_MODEL_INVALID", "配方模型的混合項由模型階數決定，不可另外指定交互作用。"
             )
         if model.type == "cubic":
             raise DOEError("DOE_MODEL_INVALID", "配方設計請使用特殊三次模型。")
-        return {"mixture": model.type}
+        return {"mixture": model.type, "interactions": model.include_interactions}
     if model.type == "special_cubic":
         raise DOEError("DOE_MODEL_INVALID", "特殊三次模型只適用於配方設計。")
     if model.interactions is not None and not model.include_interactions:
@@ -103,12 +110,16 @@ def _alias_warnings(design: Design, terms: list[str]) -> list[str]:
 def analyse(
     design: Design, observations: list[dict[str, Any]], model: ModelSpec
 ) -> dict[str, Any]:
-    coding, total = continuous_coding(design), mixture_total(design)
+    coding, blend = continuous_coding(design), design_blend(design)
     options = _model_options(design, model)
 
     def fit(settings: list[dict[str, Any]]) -> dict[str, Any]:
         factors = [
-            FactorData(name, [row["coded"][name] for row in settings])
+            FactorData(
+                name,
+                [row["coded"][name] for row in settings],
+                component=blend is not None and name in blend.components,
+            )
             if name in coding
             else FactorData(name, [row["actual"][name] for row in settings], categorical=True)
             for name in (factor["name"] for factor in design.factors)
@@ -144,8 +155,8 @@ def analyse(
     constraints = design.details.get("constraints", [])
     if constraints:
         result["constraints"] = constraints
-    if total is not None:
-        result["mixture"] = {"total": total}
+    if blend is not None:
+        result["mixture"] = design.details["mixture"]
     elif model.type == "quadratic":
         result["canonical"] = canonical_analysis(result, observations, constraints)
     elif model.type == "linear":

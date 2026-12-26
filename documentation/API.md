@@ -21,7 +21,7 @@
 
 專案與設計清單可用 `limit`（預設 50，最大 200）與 `offset` 分頁。
 
-試驗數據與統計分析的端點見 `ANALYSIS.md`。
+試驗數據與統計分析的端點見 `ANALYSIS.md`，AI 助理的端點見 `AGENT.md`。
 
 ## 範例
 
@@ -54,7 +54,7 @@ curl -X POST $B/designs/DSN-0001/validate
 | `DOE_RATE_LIMITED` | 429 | 登入失敗次數過多，見 `Retry-After` |
 | `DOE_NOT_FOUND` | 404 | 找不到資料或路徑，或不是該專案的成員 |
 | `DOE_CONFLICT` | 409 | 與既有資料衝突，例如同名因子或重複的試體數據 |
-| `DOE_NOT_CONFIGURED` | 503 | 伺服器缺少設定，例如報告所需的中文字型 |
+| `DOE_NOT_CONFIGURED` | 503 | 伺服器缺少設定，例如報告所需的中文字型或 AI 助理的金鑰 |
 | `DOE_INTERNAL_ERROR` | 500 | 未預期的錯誤，可用 `request_id` 對照伺服器紀錄 |
 
 SRS 的 `DOE_PERMISSION_DENIED` 為 403，其餘 DOE 錯誤為 422。
