@@ -9,7 +9,7 @@ from app.api.ids import get_by_public_id, public_id
 from app.api.outdated import outdated_notes
 from app.db.base import as_utc
 from app.doe_engine.errors import DOEError
-from app.models import Analysis, Design, Optimization
+from app.models import Analysis, Design, FactorConstraint, Optimization
 from app.schemas.optimization import (
     Criterion,
     EvaluateRequest,
@@ -66,14 +66,28 @@ def load_optimizer(
     request = OptimizationCreate(**row.request)
     design = session.get(Design, row.design_id)
     analyses = _load_analyses(session, request.criteria, design)
-    return DesignOptimizer(request.criteria, analyses), analyses
+    constraints = row.trace.get("constraints", [])
+    return DesignOptimizer(request.criteria, analyses, constraints), analyses
+
+
+def _constraints(session: SessionDep, design: Design) -> list[dict[str, Any]]:
+    """Those of the design, which bound the tested region, and those the project has now."""
+    query = select(FactorConstraint).where(FactorConstraint.project_id == design.project_id)
+    current = [row.as_dict() for row in session.scalars(query.order_by(FactorConstraint.id))]
+    names = {factor["name"] for factor in design.factors}
+    found: list[dict[str, Any]] = []
+    for item in [*(design.constraints or []), *current]:
+        if set(item["terms"]) <= names and item not in found:
+            found.append(item)
+    return found
 
 
 @router.post("", status_code=201)
 def create_optimization(body: OptimizationCreate, session: SessionDep) -> OptimizationRead:
     design = get_by_public_id(session, Design, body.design_id)
     analyses = _load_analyses(session, body.criteria, design)
-    optimizer = DesignOptimizer(body.criteria, analyses)
+    constraints = _constraints(session, design)
+    optimizer = DesignOptimizer(body.criteria, analyses, constraints)
     result = optimizer.optimize(body.factor_limits, body.confirmation_batches, body.random_seed)
 
     outdated = outdated_notes(session, design, analyses)
@@ -93,6 +107,7 @@ def create_optimization(body: OptimizationCreate, session: SessionDep) -> Optimi
             "optimization_version": OPTIMIZATION_VERSION,
             "algorithm": "desirability; differential evolution + Nelder-Mead",
             "random_seed": body.random_seed,
+            "constraints": [c.as_dict() for c in optimizer.constraints],
             "input_data_hashes": {
                 key: analysis.trace["input_data_hash"] for key, analysis in analyses.items()
             },

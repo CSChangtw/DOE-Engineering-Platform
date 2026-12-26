@@ -13,13 +13,14 @@ import numpy as np
 
 from app.doe_engine import central_composite
 from app.doe_engine.base import DesignRequest, DesignResult
+from app.doe_engine.constraints import select
 from app.doe_engine.errors import DOEError
 from app.doe_engine.factors import check_names
 from app.doe_engine.mixture import parse_component
 from app.doe_engine.model_matrix import model_matrix, parse_mixed
 from app.doe_engine.registry import METHODS, generate_design
 
-RULES_VERSION = "1.0.0"
+RULES_VERSION = "1.1.0"
 MAX_RUNS = 200  # without a stated budget; larger designs are rarely practical
 WEIGHTS = {"purpose": 0.5, "information": 0.2, "economy": 0.2, "practicality": 0.1}
 LABELS = {
@@ -127,6 +128,7 @@ class Recommender:
         region_known: bool = True,
         avoid_extremes: bool = False,
         mixture_total: float = 1,
+        constraints: list[dict[str, Any]] | None = None,
     ):
         check_names(factors, minimum=1)
         mixtures = [f for f in factors if f.get("type") == "mixture"]
@@ -137,6 +139,8 @@ class Recommender:
             )
         self.factors = factors
         self.names = [f["name"] for f in factors]
+        self.constraints = constraints or []
+        self.constrained, self.unchecked = select(self.constraints, self.names)
         self.mixture = bool(mixtures)
         self.limit = max_runs or MAX_RUNS
         self.avoid_extremes = avoid_extremes and not self.mixture
@@ -174,7 +178,7 @@ class Recommender:
         }
 
     def _advice(self, found: bool) -> list[str]:
-        advice = []
+        advice = list(self.unchecked)
         if self.goal in QUADRATIC and len(self.factors) >= MANY_FACTORS and not self.mixture:
             advice.append(
                 f"因子有 {len(self.factors)} 個，直接建立二次模型需要很多試驗；"
@@ -184,6 +188,11 @@ class Recommender:
             advice.append(
                 "沒有方法符合所有條件。請看各方法不適用的原因，再考慮增加試驗次數、"
                 "減少因子或調整水準範圍。"
+                + (
+                    "因子之間的限制也會讓試驗點固定的方法無法使用，可試試其他研究目的。"
+                    if self.constrained
+                    else ""
+                )
             )
         return advice
 
@@ -300,7 +309,7 @@ class Recommender:
 
     def _check(self, method_id: str, options: dict, fit: float, basis: str) -> Candidate:
         """Generate the design and refuse it if it cannot be made or cannot answer."""
-        request = DesignRequest(self.factors, options | {"max_runs": self.limit}, 0)
+        request = DesignRequest(self.factors, options | {"max_runs": self.limit}, 0, self.constraints)
         result = generate_design(method_id, request)
         size = result.metadata["design_size"]
         notes = []
@@ -399,6 +408,8 @@ class Recommender:
             reason.append("採用面心軸點，所有試驗都在高低水準內。")
         elif c.options.get("scaling") == "inscribed":
             reason.append("整個設計縮進高低水準內，不含極端組合。")
+        if self.constrained:
+            reason.append("所有試驗組合都符合因子之間的限制。")
         if c.options.get("replicates") == 2:
             reason.append("整組重複兩次，可估計試驗誤差。")
         limitations = list(c.notes)

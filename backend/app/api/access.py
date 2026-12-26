@@ -15,6 +15,7 @@ from app.models import (
     Design,
     Experiment,
     Factor,
+    FactorConstraint,
     Optimization,
     Project,
     ProjectMember,
@@ -46,7 +47,7 @@ def _project_id(session: Session, row: Any) -> int:
     match row:
         case Project():
             return row.id
-        case Design() | Factor():
+        case Design() | Factor() | FactorConstraint():
             return row.project_id
         case Analysis() | SignalAnalysis() | Optimization() | Confirmation() | Report():
             return session.get(Design, row.design_id).project_id

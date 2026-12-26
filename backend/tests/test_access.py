@@ -79,6 +79,8 @@ def records(client, project):
     ok(client.post("responses/import", json=values2), 201)
     signal = {"design_id": "DSN-0002", "response": "y", "goal": "larger"}
     ok(client.post("signal-to-noise", json=signal), 201)
+    limit = {"terms": {"a": 1, "b": 1}, "high": 5}
+    ok(client.post("projects/PRJ-0001/constraints", json=limit), 201)
     report = {"design_id": "DSN-0001"}
     ok(client.post("reports", json=report), 201)
     mix = {"actual": {"a": 0.5, "b": 0.5}, "batch": "B9"}
@@ -88,6 +90,8 @@ def records(client, project):
         ("POST", "/signal-to-noise"): signal,
         ("POST", "/projects/{project_id}/factors"): {"name": "z", "low": 0, "high": 1},
         ("DELETE", "/projects/{project_id}/factors/{factor_id}"): None,
+        ("POST", "/projects/{project_id}/constraints"): {"terms": {"a": 1, "b": 2}, "high": 2},
+        ("DELETE", "/projects/{project_id}/constraints/{constraint_id}"): None,
         ("POST", "/doe/recommend"): {"project_id": "PRJ-0001", "purpose": "prediction"},
         ("POST", "/designs/preview"): design,
         ("POST", "/designs"): design,
@@ -110,7 +114,8 @@ def records(client, project):
 
 
 IDS = {
-    "project_id": "PRJ-0001", "factor_id": "FAC-0001", "design_id": "DSN-0001",
+    "project_id": "PRJ-0001", "factor_id": "FAC-0001", "constraint_id": "LIM-0001",
+    "design_id": "DSN-0001",
     "response_id": "RSP-0001", "analysis_id": "ANL-0001", "optimization_id": "OPT-0001",
     "signal_id": "SNR-0001", "confirmation_id": "CNF-0001", "value_id": "CVL-0001", "report_id": "RPT-0001", "format": "pdf", "user_id": "USR-0004",
 }

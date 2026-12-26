@@ -2,6 +2,7 @@
 
 from app.models.analysis import Analysis
 from app.models.confirmation import Confirmation, ConfirmationMix, ConfirmationValue
+from app.models.constraint import FactorConstraint
 from app.models.design import Design, DesignRun
 from app.models.experiment import Batch, BatchMix, Experiment, ResponseValue, Specimen
 from app.models.factor import Factor, FactorLevel
@@ -24,6 +25,7 @@ __all__ = [
     "DesignRun",
     "Experiment",
     "Factor",
+    "FactorConstraint",
     "FactorLevel",
     "Optimization",
     "Project",

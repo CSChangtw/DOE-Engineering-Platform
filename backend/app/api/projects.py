@@ -4,11 +4,17 @@ from sqlalchemy.exc import IntegrityError
 
 from app.api.deps import Limit, Offset, SessionDep
 from app.api.ids import get_by_public_id, public_id
+from app.doe_engine.constraints import (
+    MAX_CONSTRAINTS,
+    check_against_factors,
+    parse_constraint,
+)
 from app.doe_engine.errors import DOEError
 from app.doe_engine.factors import parse_continuous
 from app.doe_engine.full_factorial import factor_levels
 from app.doe_engine.mixture import parse_component
-from app.models import Factor, FactorLevel, Project, ProjectMember
+from app.models import Factor, FactorConstraint, FactorLevel, Project, ProjectMember
+from app.schemas.constraint import ConstraintCreate, ConstraintRead
 from app.schemas.factor import FactorCreate, FactorRead
 from app.schemas.project import ProjectCreate, ProjectRead
 
@@ -129,4 +135,68 @@ def delete_factor(project_id: str, factor_id: str, session: SessionDep) -> None:
     if factor.project_id != project.id:
         raise DOEError("DOE_NOT_FOUND", "專案中沒有此因子。", id=factor_id)
     session.delete(factor)
+    session.commit()
+
+
+def _constraint_rows(session: SessionDep, project: Project) -> list[FactorConstraint]:
+    query = select(FactorConstraint).where(FactorConstraint.project_id == project.id)
+    return list(session.scalars(query.order_by(FactorConstraint.id)))
+
+
+def _factor_names(session: SessionDep, project: Project) -> set[str]:
+    return set(session.scalars(select(Factor.name).where(Factor.project_id == project.id)))
+
+
+def _constraint_read(row: FactorConstraint, names: set[str]) -> ConstraintRead:
+    return ConstraintRead(
+        constraint_id=public_id(FactorConstraint, row.id),
+        label=parse_constraint(row.as_dict()).label,
+        missing_factors=[name for name in row.terms if name not in names],
+        **row.as_dict(),
+    )
+
+
+@router.post("/{project_id}/constraints", status_code=201, tags=["factors"])
+def create_constraint(
+    project_id: str, body: ConstraintCreate, session: SessionDep
+) -> ConstraintRead:
+    """Limit a combination of factors, for every design made in the project from now on."""
+    project = get_by_public_id(session, Project, project_id)
+    constraint = parse_constraint(body.model_dump())
+    factors = session.scalars(select(Factor).where(Factor.project_id == project.id)).all()
+    check_against_factors(
+        constraint,
+        [
+            {"name": f.name, "type": f.type, "low": f.low, "high": f.high, "levels": f.levels}
+            for f in factors
+        ],
+    )
+    existing = _constraint_rows(session, project)
+    if any(parse_constraint(row.as_dict()) == constraint for row in existing):
+        raise DOEError("DOE_CONFLICT", f"專案中已有限制「{constraint.label}」。")
+    if len(existing) >= MAX_CONSTRAINTS:
+        raise DOEError("DOE_INVALID_INPUT", f"每個專案最多 {MAX_CONSTRAINTS} 個限制。")
+    row = FactorConstraint(
+        project_id=project.id, terms=constraint.terms, low=constraint.low, high=constraint.high
+    )
+    session.add(row)
+    session.commit()
+    return _constraint_read(row, {f.name for f in factors})
+
+
+@router.get("/{project_id}/constraints", tags=["factors"])
+def list_constraints(project_id: str, session: SessionDep) -> list[ConstraintRead]:
+    project = get_by_public_id(session, Project, project_id)
+    names = _factor_names(session, project)
+    return [_constraint_read(row, names) for row in _constraint_rows(session, project)]
+
+
+@router.delete("/{project_id}/constraints/{constraint_id}", status_code=204, tags=["factors"])
+def delete_constraint(project_id: str, constraint_id: str, session: SessionDep) -> None:
+    """Existing designs are unaffected: each keeps its own copy of the constraints."""
+    project = get_by_public_id(session, Project, project_id)
+    row = get_by_public_id(session, FactorConstraint, constraint_id)
+    if row.project_id != project.id:
+        raise DOEError("DOE_NOT_FOUND", "專案中沒有此限制。", id=constraint_id)
+    session.delete(row)
     session.commit()

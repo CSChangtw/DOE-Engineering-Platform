@@ -8,10 +8,12 @@
 | GET | `/projects/{project_id}` | 查詢專案 |
 | POST／GET | `/projects/{project_id}/factors` | 新增／列出因子 |
 | DELETE | `/projects/{project_id}/factors/{factor_id}` | 刪除因子，不影響既有設計 |
+| POST／GET | `/projects/{project_id}/constraints` | 新增／列出因子之間的限制 |
+| DELETE | `/projects/{project_id}/constraints/{constraint_id}` | 刪除限制，不影響既有設計 |
 | GET | `/doe/methods` | 十種方法及可用狀態 |
 | GET | `/doe/catalog` | 部分因子的規模與可用的直交表 |
 | POST | `/doe/recommend` | 依研究目的推薦方法，不保存；見 [RECOMMENDATION.md](RECOMMENDATION.md) |
-| POST | `/designs/preview` | 產生但不保存；以回傳的 `random_seed` 保存可得到相同設計 |
+| POST | `/designs/preview` | 產生但不保存；以回傳的 `random_seed` 與 `constraints` 保存可得到相同設計 |
 | POST | `/designs` | 產生並保存設計 |
 | GET | `/designs?project_id=…` | 列出專案的設計（不含矩陣） |
 | GET | `/designs/{design_id}` | 查詢設計與矩陣 |
@@ -36,10 +38,11 @@ curl -X POST $B/designs/DSN-0001/validate
 
 - **因子**：連續因子給 `low`／`high`、數值 `levels`，或兩者都給（CCD、BBD 需要 `low`／`high`；全因子優先使用 `levels`）。類別因子給文字 `levels`。配方成分的 `type` 為 `mixture`，給 `low`／`high`。同一專案內名稱不可重複。
 - **設計的因子**：`factors` 省略時使用專案的全部因子，也可直接在請求中指定。設計會保存當時的因子副本。
+- **限制**：`{"terms": {"爐石粉": 1, "飛灰": 1}, "low": null, "high": 60}`。設計的 `constraints` 省略時使用專案中與所選因子有關的限制，給 `[]` 則不套用；設計會保存副本。限制以因子名稱對應，刪除因子時限制仍保留，重新新增同名因子後恢復作用。
 - **`design_options`**：引擎選項加上 `random_seed`，見 `DESIGN_ENGINES.md`。
 - **`model_order`**：CCD 與 BBD 只接受 2；其他方法不接受此欄位。
 - **不可修改**：設計沒有更新或刪除端點，需要調整時請建立新設計。
-- **檢查**：`validate` 依保存的因子、選項與種子重新產生設計，並與保存的試驗逐列比對。
+- **檢查**：`validate` 依保存的因子、限制、選項與種子重新產生設計，並與保存的試驗逐列比對。
 
 ## 錯誤
 

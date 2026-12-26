@@ -63,6 +63,19 @@ export interface Factor extends FactorSpec {
   factor_id: string
 }
 
+/** low <= sum of multiplier × factor <= high */
+export interface ConstraintSpec {
+  terms: Record<string, number>
+  low: number | null
+  high: number | null
+}
+
+export interface Constraint extends ConstraintSpec {
+  constraint_id: string
+  label: string
+  missing_factors: string[]
+}
+
 export interface Run {
   run_order: number
   std_order: number
@@ -117,7 +130,10 @@ export interface DesignPreview {
   design_size: number
   random_seed: number | null
   warnings: string[]
+  constraints: ConstraintSpec[]
   details: {
+    /** Limits that every run was checked against. */
+    constraints?: (ConstraintSpec & { label: string })[]
     diagnostics?: ModelDiagnostics
     /** D02 */
     resolution?: number
@@ -153,11 +169,13 @@ export interface DesignPreview {
     }
     /** D07 */
     uniformity?: {
-      construction: 'u_table' | 'u_star' | 'optimized'
+      construction: 'u_table' | 'u_star' | 'optimized' | 'constrained'
       table: string | null
       generators: number[] | null
-      centered_l2: number
-      random_centered_l2: number
+      centered_l2?: number
+      random_centered_l2?: number
+      energy_distance?: number
+      random_energy_distance?: number
       max_correlation: number
     }
     /** D08 */
@@ -187,6 +205,7 @@ export interface DesignRequest {
   project_id: string
   method: string
   factors: FactorSpec[]
+  constraints?: ConstraintSpec[]
   design_options: Record<string, unknown>
 }
 
@@ -300,6 +319,7 @@ export interface Analysis extends AnalysisSummary {
     /** Absent in analyses made before actual proportions could be recorded. */
     measured_batches?: number
     mixture?: { total: number }
+    constraints?: (ConstraintSpec & { label: string })[]
     /** Quadratic models; null when each category has its own surface. */
     canonical?: {
       nature: 'maximum' | 'minimum' | 'saddle'
@@ -560,6 +580,7 @@ function detailLines(details: Record<string, unknown>): string[] {
     minimum: '最少',
     maximum: '最多',
     available_ages: '可用齡期',
+    example: '例如這個組合',
   }
   const show = (value: unknown) =>
     typeof value === 'number'

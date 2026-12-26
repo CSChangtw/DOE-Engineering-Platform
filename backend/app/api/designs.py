@@ -10,9 +10,11 @@ from app.api.ids import get_by_public_id, public_id
 from app.db.base import as_utc
 from app.doe_engine.assembly import ENGINE_VERSION
 from app.doe_engine.base import DesignRequest, DesignResult
+from app.doe_engine.constraints import check_against_factors, parse_constraint
 from app.doe_engine.errors import DOEError
 from app.doe_engine.registry import METHODS, generate_design, resolve_method
-from app.models import Design, DesignRun, Factor, Project
+from app.models import Design, DesignRun, Factor, FactorConstraint, Project
+from app.schemas.constraint import ConstraintCreate
 from app.schemas.design import (
     DesignCheck,
     DesignCreate,
@@ -40,6 +42,7 @@ class Generated(NamedTuple):
     factors: list[dict[str, Any]]
     options: dict[str, Any]
     result: DesignResult
+    constraints: list[dict[str, Any]]
 
 
 def _summary_fields(design: Design) -> dict[str, Any]:
@@ -66,6 +69,7 @@ def _design_read(design: Design, session: SessionDep) -> DesignRead:
         role=session.info["project_role"],
         factors=design.factors,
         options=design.options,
+        constraints=design.constraints or [],
         details=design.details,
         warnings=design.details["warnings"],
         design_matrix=_stored_runs(design),
@@ -82,6 +86,32 @@ def _project_factors(session: SessionDep, project: Project) -> list[dict[str, An
         }
         for factor in session.scalars(query)
     ]
+
+
+def _constraints(
+    session: SessionDep,
+    project: Project,
+    given: list[ConstraintCreate] | None,
+    factors: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """The constraints that concern these factors, from the request or else the project."""
+    names = {factor["name"] for factor in factors}
+    if given is not None:
+        rows = [item.model_dump() for item in given]
+        unknown = [row for row in rows if not names & set(row["terms"])]
+        if unknown:
+            raise DOEError(
+                "DOE_INVALID_INPUT", "限制中沒有任何選入設計的因子。",
+                factors=list(unknown[0]["terms"]),
+            )
+    else:
+        query = select(FactorConstraint).where(FactorConstraint.project_id == project.id)
+        rows = [row.as_dict() for row in session.scalars(query.order_by(FactorConstraint.id))]
+        rows = [row for row in rows if names & set(row["terms"])]
+    for row in rows:
+        if set(row["terms"]) <= names:
+            check_against_factors(parse_constraint(row), factors)
+    return rows
 
 
 def _check_model_order(method_id: str, model_order: int | None) -> None:
@@ -105,8 +135,9 @@ def _generate(body: DesignCreate, session: SessionDep) -> tuple[Project, Generat
         factors = [factor.model_dump(exclude_none=True) for factor in body.factors]
     options = dict(body.design_options)
     seed = options.pop("random_seed", None)
-    result = generate_design(method_id, DesignRequest(factors, options, seed))
-    return project, Generated(method_id, factors, options, result)
+    constraints = _constraints(session, project, body.constraints, factors)
+    result = generate_design(method_id, DesignRequest(factors, options, seed, constraints))
+    return project, Generated(method_id, factors, options, result, constraints)
 
 
 @doe_router.post("/recommend")
@@ -125,6 +156,7 @@ def recommend_methods(body: RecommendationRequest, session: SessionDep) -> Recom
         region_known=body.region_known,
         avoid_extremes=body.avoid_extremes,
         mixture_total=body.mixture_total,
+        constraints=_constraints(session, project, body.constraints, factors),
     )
     return RecommendationResult(**rules.run())
 
@@ -138,6 +170,7 @@ def preview_design(body: DesignCreate, session: SessionDep) -> DesignPreview:
     return DesignPreview(
         design_size=metadata["design_size"],
         random_seed=metadata["random_seed"],
+        constraints=generated.constraints,
         warnings=metadata["warnings"],
         details=metadata,
         design_matrix=[{"block": None, **run} for run in generated.result.runs],
@@ -155,6 +188,7 @@ def create_design(body: DesignCreate, session: SessionDep) -> DesignRead:
         design_size=result.metadata["design_size"],
         factors=generated.factors,
         options=generated.options,
+        constraints=generated.constraints,
         details=result.metadata,
         runs=[DesignRun(**run) for run in result.runs],
     )
@@ -194,7 +228,12 @@ def validate_design(design_id: str, session: SessionDep) -> DesignValidation:
     try:
         result = generate_design(
             design.method_id,
-            DesignRequest(design.factors, design.options, design.details["random_seed"]),
+            DesignRequest(
+                design.factors,
+                design.options,
+                design.details["random_seed"],
+                design.constraints or [],
+            ),
         )
         same = stored == [{"block": None, **run} for run in result.runs]
         message = "依保存的輸入重新產生，結果一致。" if same else "與重新產生的設計矩陣不一致。"

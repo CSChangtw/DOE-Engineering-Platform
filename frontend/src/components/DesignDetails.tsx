@@ -5,6 +5,7 @@ const SOURCES = {
   u_table: '標準 U 表構造',
   u_star: '標準 U* 表構造',
   optimized: '自行搜尋產生，不是標準 U 表',
+  constrained: '在符合限制的範圍內搜尋產生，不是標準 U 表',
 }
 
 function Orthogonality({ check }: { check: NonNullable<DesignPreview['details']['orthogonality']> }) {
@@ -49,6 +50,19 @@ function Orthogonality({ check }: { check: NonNullable<DesignPreview['details'][
 
 /** How the design was constructed, for methods where that limits what can be concluded. */
 export function DesignDetails({ details }: { details: DesignPreview['details'] }) {
+  return (
+    <>
+      {details.constraints && (
+        <p className="note">
+          所有試驗組合都符合限制：{details.constraints.map((item) => item.label).join('；')}。
+        </p>
+      )}
+      <MethodDetails details={details} />
+    </>
+  )
+}
+
+function MethodDetails({ details }: { details: DesignPreview['details'] }) {
   if (details.array) {
     return (
       <p className="note">
@@ -78,8 +92,11 @@ export function DesignDetails({ details }: { details: DesignPreview['details'] }
     return (
       <p className="note">
         來源：{SOURCES[spread.construction]}
-        {spread.table && `，${spread.table}，生成元 ${spread.generators!.join('、')}`}；中心化 L2 偏差{' '}
-        {num(spread.centered_l2)}（隨機設計平均 {num(spread.random_centered_l2)}，越小越均勻）；因子間最大相關係數{' '}
+        {spread.table && `，${spread.table}，生成元 ${spread.generators!.join('、')}`}；
+        {spread.construction === 'constrained'
+          ? `與可行範圍的能量距離 ${num(spread.energy_distance)}（隨機設計平均 ${num(spread.random_energy_distance)}`
+          : `中心化 L2 偏差 ${num(spread.centered_l2)}（隨機設計平均 ${num(spread.random_centered_l2)}`}
+        ，越小越均勻）；因子間最大相關係數{' '}
         {num(spread.max_correlation, 3)}。
       </p>
     )

@@ -4,6 +4,9 @@ U tables follow the good lattice point construction (Fang, 1980): row i of the c
 generator h is i·h mod n, for h coprime to n. U* tables are those of n + 1 without the last row.
 Columns are chosen for the smallest centered L2 discrepancy (Hickernell, 1998). Designs whose
 factors have their own number of levels are found by a search instead, and labelled as such.
+
+When limits on combinations of factors rule out some of those points, the design is instead the
+set of feasible points closest to the region that is left, by energy distance (Szekely and Rizzo).
 """
 
 from itertools import combinations
@@ -15,10 +18,12 @@ from scipy.stats import qmc
 
 from app.doe_engine.assembly import Point, assemble
 from app.doe_engine.base import DesignEngine, DesignRequest, DesignResult
+from app.doe_engine.constraints import Constraint, feasible, select
 from app.doe_engine.diagnostics import model_diagnostics
 from app.doe_engine.errors import DOEError
 from app.doe_engine.factors import check_names
 from app.doe_engine.model_matrix import largest_correlation, model_matrix, parse_mixed
+from app.doe_engine.optimal import Parsed, region_sample
 from app.doe_engine.options import check_known, check_size, get_choice, get_int
 
 MAX_RUNS = 100
@@ -103,6 +108,82 @@ def random_discrepancy(runs: int, levels: list[int]) -> float:
     )
 
 
+def _coordinates(columns: list[list[Any]], parsed: Parsed) -> np.ndarray:
+    """Coded columns for distances. Two different categories are as far apart as low and high."""
+    parts = []
+    for column, (scale, levels) in zip(columns, parsed, strict=True):
+        if scale is not None:
+            parts.append(np.array(column, dtype=float)[:, None])
+        else:
+            assert levels is not None
+            parts.append(
+                np.array([[value == level for level in levels] for value in column]) * np.sqrt(2)
+            )
+    return np.column_stack(parts)
+
+
+def _distances(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    return np.sqrt(np.maximum(((a[:, None] - b[None]) ** 2).sum(axis=2), 0))
+
+
+def constrained_points(
+    constraints: list[Constraint], names: list[str], parsed: Parsed, runs: int
+) -> tuple[list[list[Any]], float, float]:
+    """Coded columns of the points, their energy distance to the region, and a random design's."""
+    sample = region_sample(constraints, names, parsed, 2**12)
+    # Settings in tenths of a coded unit are easier to batch.
+    grid = [
+        column if levels is not None else [round(value, 1) + 0.0 for value in column]
+        for column, (_, levels) in zip(sample, parsed, strict=True)
+    ]
+    rows = list(dict.fromkeys(zip(*grid, strict=True)))
+    if rows:
+        actual = {}
+        for name, column, (scale, _) in zip(names, zip(*rows, strict=True), parsed, strict=True):
+            actual[name] = column if scale is None else [scale.to_actual(v) for v in column]
+        inside = feasible(
+            constraints, {name: actual[name] for c in constraints for name in c.terms}
+        )
+        rows = [row for row, ok in zip(rows, inside, strict=True) if ok][:1024]
+    if len(rows) < runs:
+        raise DOEError(
+            "DOE_INFEASIBLE_DESIGN",
+            f"符合限制的組合只有約 {len(rows)} 種，不足 {runs} 次試驗；"
+            "請放寬限制、擴大水準範圍或減少試驗次數。",
+        )
+    points = _coordinates([list(column) for column in zip(*rows, strict=True)], parsed)
+    region = _coordinates([column[:1024] for column in sample], parsed)
+    to_region = _distances(points, region).mean(axis=1)
+    between = _distances(points, points)
+    spread = _distances(region, region).mean()
+
+    def energy(chosen: list[int] | np.ndarray) -> float:
+        return float(
+            2 * to_region[chosen].mean() - between[np.ix_(chosen, chosen)].mean() - spread
+        )
+
+    chosen: list[int] = []
+    for size in range(runs):
+        score = to_region - between[:, chosen].sum(axis=1) / (size + 1)
+        score[chosen] = np.inf
+        chosen.append(int(np.argmin(np.round(score, 10))))
+    for _ in range(50):
+        before = list(chosen)
+        for position in range(runs):
+            others = chosen[:position] + chosen[position + 1 :]
+            score = to_region - between[:, others].sum(axis=1) / runs
+            score[others] = np.inf
+            best = int(np.argmin(np.round(score, 10)))
+            if score[best] < score[chosen[position]] - 1e-9:
+                chosen[position] = best
+        if chosen == before:
+            break
+    rng = np.random.RandomState(0)
+    typical = np.mean([energy(rng.permutation(len(rows))[:runs]) for _ in range(100)])
+    picked = [rows[i] for i in sorted(chosen, key=lambda i: tuple(map(str, rows[i])))]
+    return [list(column) for column in zip(*picked, strict=True)], energy(chosen), float(typical)
+
+
 class UniformEngine(DesignEngine):
     method_id = "D07"
 
@@ -172,7 +253,40 @@ class UniformEngine(DesignEngine):
                 columns[i].append(coded.get(name, actual[name]))
             points.append(Point("uniform", coded, actual))
 
-        value = discrepancy(table, levels)
+        uniformity: dict[str, Any] = {
+            "construction": kind,
+            "table": f"U{'*' if kind == 'u_star' else ''}{runs}({runs}^{k})" if generators else None,
+            "generators": list(generators) if generators else None,
+        }
+        constraints, _ = select(request.constraints, names)
+        extra = []
+        if construction == "auto" and not all(feasible(constraints, p.actual) for p in points):
+            columns, energy, typical = constrained_points(constraints, names, parsed, runs)
+            points = []
+            for row in zip(*columns, strict=True):
+                actual = {
+                    name: value if scale is None else scale.to_actual(value)
+                    for name, value, (scale, _) in zip(names, row, parsed, strict=True)
+                }
+                coded = {
+                    name: value
+                    for name, value, (scale, _) in zip(names, row, parsed, strict=True)
+                    if scale is not None
+                }
+                points.append(Point("uniform", coded, actual))
+            uniformity = {
+                "construction": "constrained", "table": None, "generators": None,
+                "energy_distance": energy, "random_energy_distance": typical,
+                "max_correlation": largest_correlation(_coordinates(columns, parsed)),
+            }
+            extra = ["因為有限制，試驗點只分布在可行範圍內，各水準的試驗次數不一定相同。"]
+        else:
+            uniformity |= {
+                "centered_l2": discrepancy(table, levels),
+                "wrap_around_l2": discrepancy(table, levels, "WD"),
+                "random_centered_l2": random_discrepancy(runs, levels),
+                "max_correlation": largest_correlation(table),
+            }
         model, diagnostics, warnings = self._suggest(
             names, columns, [scale is None for scale, _ in parsed], options
         )
@@ -182,20 +296,10 @@ class UniformEngine(DesignEngine):
             points,
             {
                 "suggested_model": model,
-                "uniformity": {
-                    "construction": kind,
-                    "table": f"U{'*' if kind == 'u_star' else ''}{runs}({runs}^{k})"
-                    if generators
-                    else None,
-                    "generators": list(generators) if generators else None,
-                    "centered_l2": value,
-                    "wrap_around_l2": discrepancy(table, levels, "WD"),
-                    "random_centered_l2": random_discrepancy(runs, levels),
-                    "max_correlation": largest_correlation(table),
-                },
+                "uniformity": uniformity,
                 "diagnostics": diagnostics,
             },
-            ["均勻設計不保證因子之間正交，解讀係數時請看 VIF。", *warnings],
+            ["均勻設計不保證因子之間正交，解讀係數時請看 VIF。", *extra, *warnings],
         )
 
     @staticmethod

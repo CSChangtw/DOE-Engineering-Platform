@@ -10,21 +10,26 @@ from sqlalchemy import event, insert, inspect
 from sqlalchemy.orm import Session
 
 from app.db.base import CreatedBy, utc_now
+from app.doe_engine.constraints import parse_constraint
 from app.models import (
     AuditLog,
     ConfirmationMix,
     Experiment,
     Factor,
+    FactorConstraint,
     Project,
     ProjectMember,
     User,
 )
 
 _SECRET = {"password_hash"}
+_AUDITED = (
+    CreatedBy, ConfirmationMix, Experiment, Factor, FactorConstraint, ProjectMember, User,
+)
 
 
 def _audited(row: Any) -> bool:
-    return isinstance(row, (CreatedBy, ConfirmationMix, Experiment, Factor, ProjectMember, User))
+    return isinstance(row, _AUDITED)
 
 
 def _details(operation: str, row: Any) -> dict[str, Any]:
@@ -38,6 +43,8 @@ def _details(operation: str, row: Any) -> dict[str, Any]:
         return {"user_id": row.user_id, "role": row.role}
     if isinstance(row, Factor):
         return {"name": row.name}
+    if isinstance(row, FactorConstraint):
+        return {"name": parse_constraint(row.as_dict()).label}
     if isinstance(row, User):
         return {"username": row.username, "role": row.role}
     return {}

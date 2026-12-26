@@ -18,6 +18,7 @@ const OPERATIONS: Record<string, string> = {
 const OBJECTS: Record<string, string> = {
   projects: '專案',
   factors: '因子',
+  factor_constraints: '因子限制',
   designs: '實驗設計',
   experiments: '試驗紀錄',
   responses: '試驗數據',

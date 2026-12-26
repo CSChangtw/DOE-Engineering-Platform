@@ -12,7 +12,7 @@ import numpy as np
 from app.models import Analysis
 from app.services.prediction import FittedModel
 
-RULES_VERSION = "1.0.0"
+RULES_VERSION = "1.1.0"
 ALPHA = 0.05
 WEAK_PREDICTION = 0.5  # predicted R² below this: too little of the variation is explained
 OVERFIT_GAP = 0.2  # adjusted minus predicted R²
@@ -302,6 +302,13 @@ class Interpreter:
             self._effect("以下依影響大小排列（其他因子固定在中心，類別因子取平均）：")
         for _, text in found:
             self._effect(text)
+        if found and self._impossible_ends():
+            labels = "」「".join(c.label for c in self.model.constraints)
+            self._effect(
+                f"上列影響是從低水準到高水準的比較，部分組合不符合限制「{labels}」而做不出來；"
+                "請只用來比較影響大小。",
+                "caution",
+            )
         if silent:
             self._effect(
                 f"{'、'.join(silent)}：在試驗範圍內沒有足夠證據顯示有影響。"
@@ -311,6 +318,16 @@ class Interpreter:
                 self.steps.append(
                     f"{'、'.join(silent)}可考慮選擇成本較低或施工方便的水準，並以確認試驗驗證。"
                 )
+
+    def _impossible_ends(self) -> bool:
+        """Whether a factor cannot reach both ends with the others at their centers."""
+        coded = [name for name in self.model.names if name in self.model.coding]
+        for name in coded:
+            settings = {other: np.zeros(2) for other in coded}
+            settings[name] = np.array(self.model.bounds[name])
+            if not self.model.possible(settings).all():
+                return True
+        return False
 
     def _continuous(self, name: str, curved: bool) -> tuple[float, str]:
         low, high = self.model.bounds[name]

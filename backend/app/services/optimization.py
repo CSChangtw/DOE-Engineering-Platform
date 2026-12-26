@@ -1,11 +1,13 @@
 """Combine stored models and formulas into one optimization problem."""
 
+from collections.abc import Sequence
 from itertools import product
 from typing import Any
 
 import numpy as np
 from scipy import stats
 
+from app.doe_engine.constraints import select
 from app.doe_engine.errors import DOEError
 from app.models import Analysis
 from app.optimization.desirability import Goal, overall
@@ -15,7 +17,7 @@ from app.schemas.optimization import Criterion, FactorLimit
 from app.services.mixes import to_total
 from app.services.prediction import FittedModel
 
-OPTIMIZATION_VERSION = "1.1.0"
+OPTIMIZATION_VERSION = "1.2.0"
 MAX_COMBINATIONS = 200
 
 
@@ -40,8 +42,16 @@ def _goal(criterion: Criterion, name: str) -> Goal:
 
 
 class DesignOptimizer:
-    def __init__(self, criteria: list[Criterion], analyses: dict[str, Analysis]):
-        """`analyses` maps public IDs to analyses of one design; at least one is needed."""
+    def __init__(
+        self,
+        criteria: list[Criterion],
+        analyses: dict[str, Analysis],
+        constraints: Sequence[dict[str, Any]] = (),
+    ):
+        """`analyses` maps public IDs to analyses of one design; at least one is needed.
+
+        `constraints` limit combinations of factors; those about other factors do not apply.
+        """
         self.models = {key: FittedModel(analysis) for key, analysis in analyses.items()}
         first = next(iter(self.models.values()))
         self.names, self.coding, self.total = first.names, first.coding, first.total
@@ -59,6 +69,8 @@ class DesignOptimizer:
             name: [x for x in levels if all(x in m.levels[name] for m in self.models.values())]
             for name, levels in first.levels.items()
         }
+
+        self.constraints, _ = select(constraints, self.continuous)
 
         self.criteria, self.labels, self.goals, self.formulas = criteria, [], [], {}
         for index, criterion in enumerate(criteria):
@@ -229,6 +241,11 @@ class DesignOptimizer:
                     f"成分合計為 {added:.6g}，必須等於配方總量 {self.total:g}。",
                     sum=added, total=self.total,
                 )
+        for constraint in self.constraints:
+            if not constraint.holds(settings, 1e-6):
+                raise DOEError(
+                    "DOE_INVALID_INPUT", f"此組合不符合限制「{constraint.label}」。"
+                )
         point = np.array([self._code(name, settings[name]) for name in self.continuous])
         if (point**2).sum() > self.reach * (1 + 1e-6):
             raise DOEError("DOE_INVALID_INPUT", "此組合離試驗點太遠，模型無法可靠預測。")
@@ -277,8 +294,22 @@ class DesignOptimizer:
             )
         return Problem(
             self.goals, self.values, np.array(low), np.array(high), self.reach, combinations,
-            mixture,
+            mixture, self._linear(),
         )
+
+    def _linear(self) -> tuple[np.ndarray, np.ndarray] | None:
+        """The constraints in coded units, scaled so that violations are comparable."""
+        rows, bounds = [], []
+        for constraint in self.constraints:
+            for terms, bound in constraint.sides():
+                row = np.array(
+                    [terms.get(n, 0.0) * self.coding[n]["unit"] for n in self.continuous]
+                )
+                offset = sum(x * self.coding[n]["center"] for n, x in terms.items())
+                size = np.abs(row).sum()
+                rows.append(row / size)
+                bounds.append((bound - offset) / size)
+        return (np.array(rows), np.array(bounds)) if rows else None
 
     # --- Optimization ---
 
@@ -318,6 +349,18 @@ class DesignOptimizer:
             edge |= min(abs(point[i] - bound) for bound in self.bounds[name]) < tolerance
         if edge:
             warnings.append("建議解位於試驗範圍的邊緣，更好的組合可能在範圍外；可考慮擴大範圍再試驗。")
+        if problem.linear is not None:
+            matrix, bounds = problem.linear
+            sides = [c.label for c in self.constraints for _ in c.sides()]
+            tight = dict.fromkeys(
+                label
+                for label, room in zip(sides, bounds - matrix @ point, strict=True)
+                if room < 0.01
+            )
+            if tight:
+                warnings.append(
+                    f"建議解剛好在限制「{'」「'.join(tight)}」的界限上，配料時不要超過。"
+                )
         if solution["desirability"] > 1 - 1e-6:
             warnings.append(
                 "所有目標都已完全滿足，可能有許多同樣好的組合；若要進一步區分，請提高目標。"

@@ -5,6 +5,7 @@ from typing import Any
 
 import numpy as np
 
+from app.doe_engine.constraints import feasible, parse_constraint
 from app.doe_engine.errors import DOEError
 from app.doe_engine.scheffe import scheffe_matrix
 from app.models import Analysis
@@ -41,6 +42,9 @@ class FittedModel:
         }
         mixture = analysis.result.get("mixture")
         self.total: float | None = mixture["total"] if mixture else None
+        self.constraints = [
+            parse_constraint(item) for item in analysis.result.get("constraints", [])
+        ]
         self._type = model["type"]
         chosen = model.get("interactions")
         self._pairs = [
@@ -102,6 +106,16 @@ class FittedModel:
             columns += [column**power for column in powers]
         return np.column_stack(columns)
 
+    def possible(self, settings: dict[str, np.ndarray]) -> np.ndarray:
+        """Whether coded settings meet the design's constraints."""
+        used = {name for constraint in self.constraints for name in constraint.terms}
+        size = np.shape(next(iter(settings.values())))
+        actual = {
+            name: self.coding[name]["center"] + self.coding[name]["unit"] * settings[name]
+            for name in used
+        }
+        return np.broadcast_to(feasible(self.constraints, actual, 1e-7), size)
+
     def predict(self, settings: dict[str, np.ndarray]) -> np.ndarray:
         return self._matrix(settings) @ self._estimates
 
@@ -156,11 +170,13 @@ def response_surface(
             continue
         if name in coding:
             center, unit = coding[name]["center"], coding[name]["unit"]
-            if balance is not None:
+            if balance is not None or model.constraints:
                 # The average mix of the design, which lies inside its region.
                 mean = np.mean([row["coded"][name] for row in analysis.data])
                 center += unit * float(mean)
-            value = fixed.get(name, float(f"{center:.6g}") if balance else center)
+            value = fixed.get(
+                name, float(f"{center:.6g}") if balance or model.constraints else center
+            )
             center = coding[name]["center"]
             if isinstance(value, str):
                 raise DOEError("DOE_INVALID_INPUT", "連續因子的固定值必須是數值。", factor=name)
@@ -194,6 +210,9 @@ def response_surface(
         # Farther from the center than any tested point is extrapolation: leave it blank.
         distance = sum(settings[name] ** 2 for name in coding)
         inside = distance <= model.reach * (1 + 1e-6)
+    inside = inside & model.possible(settings)
+    if not inside.any():
+        raise DOEError("DOE_INVALID_INPUT", "固定這些值後，沒有符合限制的組合。")
     inside = inside.reshape(GRID, GRID)
     predicted = model.predict(settings)
     values = predicted.reshape(GRID, GRID)

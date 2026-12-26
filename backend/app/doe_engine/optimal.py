@@ -5,6 +5,9 @@ points are exchanged for candidates as long as that improves the criterion:
 - D-optimal: the largest |X'X|, for precise coefficients;
 - I-optimal: the smallest average prediction variance over the factor region.
 The search does not depend on the run-order seed, so the same input gives the same points.
+
+Limits on combinations of factors remove candidates, and add the points where the grid meets the
+limits, so that the design can reach the corners of the region that is left.
 """
 
 from itertools import product
@@ -12,12 +15,14 @@ from math import prod
 from typing import Any
 
 import numpy as np
+from scipy.stats import qmc
 
 from app.doe_engine.assembly import Point, assemble
 from app.doe_engine.base import DesignEngine, DesignRequest, DesignResult
+from app.doe_engine.constraints import Constraint, crossings, feasible, select
 from app.doe_engine.diagnostics import model_diagnostics
 from app.doe_engine.errors import DOEError
-from app.doe_engine.factors import check_names
+from app.doe_engine.factors import ContinuousFactor, check_names
 from app.doe_engine.model_matrix import model_matrix, parse_mixed
 from app.doe_engine.options import check_known, check_size, get_choice, get_int
 from app.statistics.regression import DEGREES
@@ -45,6 +50,91 @@ def _moments(
     weight = np.array([prod(row) for row in product(*shares)])
     x = model_matrix(names, columns, [c is not None for c in levels], model, interactions)
     return x.T @ (x * weight[:, None])
+
+
+Parsed = list[tuple[ContinuousFactor | None, list[Any] | None]]
+
+
+def region_sample(
+    constraints: list[Constraint], names: list[str], parsed: Parsed, size: int
+) -> list[list[Any]]:
+    """Evenly spread coded settings (labels for categories) that meet the constraints."""
+    draws = qmc.Sobol(len(names), scramble=False).random(size)
+    coded, actual = [], {}
+    for name, (scale, levels), draw in zip(names, parsed, draws.T, strict=True):
+        if levels is not None:
+            values = [levels[int(u * len(levels))] for u in draw]
+            actual[name] = values
+            coded.append(values if scale is None else [scale.to_coded(v) for v in values])
+        else:
+            assert scale is not None
+            codes = 2 * draw - 1
+            actual[name] = scale.center + scale.half_range * codes
+            coded.append(codes.tolist())
+    inside = np.broadcast_to(
+        feasible(constraints, {name: actual[name] for c in constraints for name in c.terms}),
+        (size,),
+    )
+    return [[value for value, ok in zip(column, inside, strict=True) if ok] for column in coded]
+
+
+def constrained_candidates(
+    constraints: list[Constraint],
+    names: list[str],
+    parsed: Parsed,
+    candidates: list[tuple],
+    settings: list[tuple],
+    axes: list[list[Any]],
+) -> tuple[list[tuple], list[tuple]]:
+    """The feasible candidates and the points where the grid meets the limits, sorted."""
+
+    def keep(rows: list[tuple]) -> np.ndarray:
+        columns = dict(zip(names, zip(*rows, strict=True), strict=True))
+        return feasible(constraints, columns)
+
+    found = {
+        code: actual
+        for code, actual, ok in zip(candidates, settings, keep(settings), strict=True)
+        if ok
+    }
+    # Categories do not appear in constraints, so stand in their positions.
+    free = [i for i, (_, levels) in enumerate(parsed) if levels is None]
+    numeric = [
+        list(range(len(axis))) if parsed[i][0] is None else axis for i, axis in enumerate(axes)
+    ]
+    points = crossings(constraints, names, free, numeric)
+    if len(points) + len(found) > MAX_CANDIDATES:
+        ends = [
+            axis if parsed[i][0] is None else [axis[0], axis[-1]] for i, axis in enumerate(numeric)
+        ]
+        points = crossings(constraints, names, free, ends)
+    low = np.array([axis[0] for axis in numeric])
+    high = np.array([axis[-1] for axis in numeric])
+    slack = 1e-9 * (high - low)
+    points = points[((points >= low - slack) & (points <= high + slack)).all(axis=1)]
+    extra: dict[tuple, tuple] = {}
+    for row in np.clip(points, low, high).tolist():
+        code, actual = [], []
+        for value, (scale, levels), axis in zip(row, parsed, axes, strict=True):
+            if scale is None:
+                code.append(axis[int(value)])
+                actual.append(axis[int(value)])
+            elif levels is not None:
+                code.append(scale.to_coded(value))
+                actual.append(value)
+            else:
+                code.append(round(scale.to_coded(value), 9) + 0.0)
+                actual.append(float(f"{value:.10g}"))
+        extra.setdefault(tuple(code), tuple(actual))
+    known = {tuple(c if isinstance(c, str) else round(c, 9) for c in code) for code in found}
+    extra = {code: actual for code, actual in extra.items() if code not in known}
+    if extra:
+        inside = keep(list(extra.values()))
+        found |= {
+            code: actual for (code, actual), ok in zip(extra.items(), inside, strict=True) if ok
+        }
+    ordered = sorted(found, key=lambda code: [str(c) if isinstance(c, str) else c for c in code])
+    return ordered, [found[code] for code in ordered]
 
 
 def _start(x: np.ndarray, size: int, rng: np.random.RandomState) -> list[int]:
@@ -182,7 +272,22 @@ class PolynomialRegressionEngine(DesignEngine):
                 candidates=count, limit=MAX_CANDIDATES,
             )
         categorical = [scale is None for scale, _ in parsed]
-        candidates = list(product(*model_levels))
+        candidates, settings = list(product(*model_levels)), list(product(*actual_levels))
+        constraints, _ = select(request.constraints, names)
+        if constraints:
+            candidates, settings = constrained_candidates(
+                constraints, names, parsed, candidates, settings, actual_levels
+            )
+            if not candidates:
+                raise DOEError(
+                    "DOE_INFEASIBLE_DESIGN", "高低水準內沒有任何組合同時符合所有限制。"
+                )
+            count = len(candidates)
+            if count > MAX_CANDIDATES:
+                raise DOEError(
+                    "DOE_INFEASIBLE_DESIGN", "候選組合過多，請減少因子或 candidate_levels。",
+                    candidates=count, limit=MAX_CANDIDATES,
+                )
         x = model_matrix(
             names, list(zip(*candidates, strict=True)), categorical, model, interactions
         )
@@ -190,7 +295,9 @@ class PolynomialRegressionEngine(DesignEngine):
         if np.linalg.matrix_rank(x) < terms:
             raise DOEError(
                 "DOE_RANK_DEFICIENT",
-                "因子的水準數不足以估計指定的模型：二次項至少要三個水準，三次項至少四個。",
+                "符合限制的組合不足以估計指定的模型；請放寬限制、擴大水準範圍或改用較簡單的模型。"
+                if constraints
+                else "因子的水準數不足以估計指定的模型：二次項至少要三個水準，三次項至少四個。",
                 model=model,
             )
         repeats = get_int(options, "repeats", 3, 0)
@@ -210,8 +317,16 @@ class PolynomialRegressionEngine(DesignEngine):
             model,
             interactions,
         )
+        if constraints:
+            # Average over the region that is left instead of the whole box.
+            sample = region_sample(constraints, names, parsed, 2**13)
+            rows = (
+                model_matrix(names, sample, categorical, model, interactions)
+                if len(sample[0]) >= 200
+                else x
+            )
+            moments = rows.T @ rows / len(rows)
         chosen, starts = optimal_points(x, runs, repeats, moments, criterion)
-        settings = list(product(*actual_levels))
         points = [
             Point(
                 "optimal",

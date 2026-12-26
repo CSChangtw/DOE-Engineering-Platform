@@ -21,6 +21,8 @@ class Design(CreatedBy, Base):
     # Copy of the factors as used, so later project changes do not alter the record.
     factors: Mapped[list[dict[str, Any]]] = mapped_column(JSON)
     options: Mapped[dict[str, Any]] = mapped_column(JSON)
+    # Copy of the limits on factor combinations; null for designs made before they existed.
+    constraints: Mapped[list[dict[str, Any]] | None] = mapped_column(JSON)
     # Engine metadata: random seed, diagnostics, warnings.
     details: Mapped[dict[str, Any]] = mapped_column(JSON)
     runs: Mapped[list["DesignRun"]] = relationship(order_by="DesignRun.run_order")
