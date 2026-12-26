@@ -20,6 +20,7 @@ _STATUS = {
     "DOE_NOT_FOUND": 404,
     "DOE_CONFLICT": 409,
     "DOE_RATE_LIMITED": 429,
+    "DOE_NOT_CONFIGURED": 503,
 }
 
 

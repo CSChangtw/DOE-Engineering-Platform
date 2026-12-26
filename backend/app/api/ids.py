@@ -16,6 +16,7 @@ from app.models import (
     Factor,
     Optimization,
     Project,
+    Report,
     ResponseValue,
     User,
 )
@@ -32,6 +33,7 @@ _PREFIXES = {
     Confirmation: "CNF",
     ConfirmationValue: "CVL",
     User: "USR",
+    Report: "RPT",
 }
 
 

@@ -3,6 +3,7 @@ import { get, type Design } from '../api'
 import { AnalysisTab } from '../components/AnalysisTab'
 import { DataTab } from '../components/DataTab'
 import { OptimizeTab } from '../components/OptimizeTab'
+import { ReportTab } from '../components/ReportTab'
 import { RunTable } from '../components/RunTable'
 import { Card, Loading, Tabs, Warnings } from '../components/ui'
 import { by, date, METHOD_NAMES } from '../format'
@@ -34,6 +35,7 @@ export function DesignPage({ id, tab }: { id: string; tab: string }) {
           { path: `designs/${id}/data`, label: '試驗數據' },
           { path: `designs/${id}/analysis`, label: '統計分析' },
           { path: `designs/${id}/optimize`, label: '最佳化' },
+          { path: `designs/${id}/report`, label: '報告' },
         ]}
       />
       {tab === 'runs' && (
@@ -47,6 +49,7 @@ export function DesignPage({ id, tab }: { id: string; tab: string }) {
         <DataTab design={data} datasets={datasets} reload={measurements.reload} />
       )}
       {tab === 'analysis' && datasets && <AnalysisTab design={data} datasets={datasets} />}
+      {tab === 'report' && datasets && <ReportTab design={data} />}
       {tab === 'optimize' && datasets && <OptimizeTab design={data} datasets={datasets} />}
     </>
   )

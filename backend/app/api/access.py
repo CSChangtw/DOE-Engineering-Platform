@@ -18,6 +18,7 @@ from app.models import (
     Optimization,
     Project,
     ProjectMember,
+    Report,
     ResponseValue,
 )
 
@@ -46,7 +47,7 @@ def _project_id(session: Session, row: Any) -> int:
             return row.id
         case Design() | Factor():
             return row.project_id
-        case Analysis() | Optimization() | Confirmation():
+        case Analysis() | Optimization() | Confirmation() | Report():
             return session.get(Design, row.design_id).project_id
         case ConfirmationValue():
             return _project_id(session, session.get(Confirmation, row.confirmation_id))

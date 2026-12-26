@@ -9,6 +9,7 @@ from app.api import (
     mixes,
     optimization,
     projects,
+    reports,
     responses,
     users,
 )
@@ -25,6 +26,7 @@ router.include_router(mixes.router)
 router.include_router(analysis.router)
 router.include_router(optimization.router)
 router.include_router(confirmations.router)
+router.include_router(reports.router)
 
 
 @router.get("/health", tags=["system"])

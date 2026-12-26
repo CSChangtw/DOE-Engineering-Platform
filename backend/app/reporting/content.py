@@ -1,0 +1,761 @@
+"""Compose a report from stored records.
+
+Every number comes from a record or its stored result; nothing is recalculated here. Measured
+values, model predictions and recommended settings are always named as such.
+"""
+
+import os
+from collections import Counter
+from dataclasses import dataclass, field
+from datetime import datetime
+from typing import Any
+from zoneinfo import ZoneInfo
+
+from app.db.base import as_utc
+from app.models import Analysis, Design, Project
+from app.reporting import charts
+from app.reporting.document import (
+    Bullets,
+    Document,
+    Figure,
+    Heading,
+    PageBreak,
+    Paragraph,
+    Table,
+)
+from app.schemas.confirmation import ConfirmationRead
+from app.schemas.mix import MixRead
+from app.schemas.optimization import OptimizationRead
+
+TIMEZONE = ZoneInfo(os.getenv("REPORT_TIMEZONE", "Asia/Taipei"))
+ALPHA = 0.05
+SPECIMENS_PER_ROW = 12
+
+METHODS = {"D01": "全因子設計", "D09": "Box-Behnken 設計", "D10": "中央合成設計（CCD）"}
+POINT_TYPES = {"factorial": "因子點", "axial": "軸點", "center": "中心點", "edge": "邊點"}
+GOALS = {"maximize": "越高越好", "minimize": "越低越好", "target": "接近目標值", "range": "限制範圍"}
+STATUS = {"pending": "數據未齊全", "confirmed": "確認通過", "not_confirmed": "確認未通過"}
+TOTALS = ("區集", "模型", "殘差", "總和（校正）")
+
+
+@dataclass
+class Measurement:
+    name: str
+    age_days: float
+    unit: str | None
+    run_order: int
+    batch: str
+    specimen: str
+    value: float
+    version: int
+    superseded: bool
+    reason: str | None
+    created_at: datetime
+    created_by: str | None
+
+
+@dataclass
+class ReportData:
+    project: Project
+    design: Design
+    ids: dict[str, str]  # "project" and "design"
+    author: str
+    created_at: datetime
+    title: str
+    organization: str | None
+    notes: str | None
+    measurements: list[Measurement]
+    mixes: list[MixRead]
+    analyses: dict[str, Analysis]
+    optimizations: list[OptimizationRead]
+    confirmations: list[ConfirmationRead]
+    outdated: dict[str, list[str]] = field(default_factory=dict)
+    omitted: list[str] = field(default_factory=list)
+
+
+def num(value: float | str | None, digits: int = 4) -> str:
+    """The same rounding as the web interface."""
+    if value is None:
+        return "—"
+    if isinstance(value, str):
+        return value
+    size = abs(value)
+    if size == 0:
+        return "0"
+    if size >= 1e6 or size < 1e-4:
+        return f"{value:.2e}"
+    return f"{float(f'{value:.{6 if size >= 1000 else digits}g}'):.10g}"
+
+
+def p_value(p: float | None) -> str:
+    return "—" if p is None else "<0.0001" if p < 0.0001 else f"{p:.4f}"
+
+
+def when(moment: datetime) -> str:
+    return moment.astimezone(TIMEZONE).strftime("%Y-%m-%d %H:%M")
+
+
+def age(days: float) -> str:
+    return f"{days:g} 天" if days else "新拌"
+
+
+def between(interval: list[float] | None) -> str:
+    return f"{num(interval[0])} 至 {num(interval[1])}" if interval else "—"
+
+
+def with_unit(name: str, unit: str | None) -> str:
+    return f"{name}（{unit}）" if unit else name
+
+
+class Report:
+    def __init__(self, data: ReportData):
+        self.data = data
+        self.factor_units = {f["name"]: f.get("unit") for f in data.design.factors}
+        self.units = {(m.name, m.age_days): m.unit for m in data.measurements if m.unit}
+        self.document = Document(data.title, data.author)
+        self.add = self.document.add
+
+    def build(self) -> Document:
+        self._cover()
+        self._summary()
+        self._design()
+        self._measurements()
+        self._analyses()
+        self._optimizations()
+        self._confirmations()
+        self._trace()
+        self._appendix()
+        return self.document
+
+    # --- Helpers ---
+
+    def _factor(self, name: str) -> str:
+        return with_unit(name, self.factor_units.get(name))
+
+    def _name(self, analysis: Analysis) -> str:
+        return f"{analysis.response}（{age(analysis.age_days)}）"
+
+    def _unit(self, analysis: Analysis) -> str | None:
+        return self.units.get((analysis.response, analysis.age_days))
+
+    def _settings(self, settings: dict[str, float | str]) -> str:
+        return "、".join(f"{self._factor(k)} {num(v)}" for k, v in settings.items())
+
+    def _warnings(self, items: list[str]) -> None:
+        if items:
+            self.add(Paragraph("注意事項："), Bullets(items, warning=True))
+
+    # --- Sections ---
+
+    def _cover(self) -> None:
+        data = self.data
+        rows = [
+            ["專案", f"{data.project.name}（{data.ids['project']}）"],
+            ["實驗設計", f"{METHODS[data.design.method_id]}（{data.ids['design']}）"],
+            ["報告日期", when(data.created_at)],
+            ["製作人", data.author],
+        ]
+        if data.organization:
+            rows.insert(0, ["單位", data.organization])
+        self.add(Table(None, ["項目", "內容"], rows))
+        if data.project.description:
+            self.add(Paragraph(f"專案說明：{data.project.description}"))
+        if data.notes:
+            self.add(Paragraph(f"備註：{data.notes}"))
+        self.add(
+            Table(None, ["製作", "審核", "核准"], [["\n\n\n"] * 3]),
+            Paragraph(
+                "本報告由系統依保存的紀錄自動彙整。「實測值」為使用者輸入的試驗數據；"
+                "「模型預測值」由迴歸模型計算，不是實測結果；「最佳化建議值」為依使用者"
+                "設定的要求計算出的配比，須經確認試驗驗證。",
+                "note",
+            ),
+        )
+
+    def _summary(self) -> None:
+        data = self.data
+        current = [m for m in data.measurements if not m.superseded]
+        batches = {(m.run_order, m.batch) for m in current}
+        runs = {m.run_order for m in current}
+        lines = [
+            (f"採用{METHODS[data.design.method_id]}，{len(data.design.factors)} 個因子、"
+            f"{data.design.design_size} 次試驗；已有 {len(runs)} 個試驗組合、"
+            f"{len(batches)} 個獨立拌次的實測數據。")
+        ]
+        for analysis in data.analyses.values():
+            result = analysis.result
+            text = (
+                f"{self._name(analysis)}：模型的調整 R² 為 "
+                f"{num(result['summary']['adjusted_r2'], 3)}"
+            )
+            if "cross_validation" in result:
+                text += f"，預測 R² 為 {num(result['cross_validation']['predicted_r2'], 3)}"
+            if "anova" in result:
+                terms = [
+                    row["source"]
+                    for row in result["anova"]
+                    if row["source"] not in TOTALS and row["p"] is not None and row["p"] < ALPHA
+                ]
+                text += (
+                    f"；達統計顯著（p < {ALPHA}）的項目："
+                    + ("、".join(terms) if terms else "無")
+                )
+            lines.append(text + "。")
+        for item in data.optimizations:
+            solution = item.solution
+            met = all(row.satisfied for row in solution.criteria)
+            lines.append(
+                f"最佳化（{item.optimization_id}）"
+                + ("建議配比：" if met else "找不到符合所有要求的配比，最接近的結果為：")
+                + self._settings(solution.settings)
+                + "。"
+            )
+        for item in data.confirmations:
+            lines.append(f"確認試驗（{item.confirmation_id}）：{STATUS[item.status]}。")
+        if data.optimizations and not data.confirmations:
+            lines.append("本報告沒有納入確認試驗，建議配比尚待驗證。")
+        self.add(Heading("1. 摘要"), Bullets(lines))
+        notes = [f"{key}：{note}。" for key, items in data.outdated.items() for note in items]
+        notes += data.omitted
+        self._warnings(notes)
+
+    def _design(self) -> None:
+        design = self.data.design
+        rows = []
+        for factor in design.factors:
+            levels = factor.get("levels")
+            limits = [
+                f"{label} {num(factor[key])}"
+                for key, label in (("limit_min", "下限"), ("limit_max", "上限"))
+                if factor.get(key) is not None
+            ]
+            rows.append(
+                [
+                    factor["name"],
+                    "類別" if factor.get("type") == "categorical" else "連續",
+                    factor.get("unit") or "—",
+                    num(factor.get("low")),
+                    num(factor.get("high")),
+                    "、".join(num(level) for level in levels) if levels else "—",
+                    "、".join(limits) or "—",
+                ]
+            )
+        points = Counter(run.point_type for run in design.runs)
+        seed = design.details["random_seed"]
+        self.add(
+            Heading("2. 實驗設計"),
+            Table(
+                "因子與水準",
+                ["因子", "類型", "單位", "#低水準", "#高水準", "指定水準", "可行界限"],
+                rows,
+            ),
+            Paragraph(
+                f"設計方法為{METHODS[design.method_id]}，共 {design.design_size} 次試驗，包含"
+                + "、".join(f"{POINT_TYPES.get(k, k)} {n} 次" for k, n in points.items())
+                + (f"。試驗順序已隨機化，亂數種子為 {seed}" if seed is not None else "")
+                + "。完整試驗矩陣見附錄 A。"
+            ),
+        )
+        self._warnings(design.details["warnings"])
+
+    def _measurements(self) -> None:
+        data = self.data
+        self.add(Heading("3. 試驗數據（實測值）"))
+        groups: dict[tuple[str, float], list[Measurement]] = {}
+        for item in data.measurements:
+            if not item.superseded:
+                groups.setdefault((item.name, item.age_days), []).append(item)
+        if not groups:
+            self.add(Paragraph("尚無試驗數據。"))
+            return
+        rows = []
+        for (name, days), items in groups.items():
+            values = [item.value for item in items]
+            rows.append(
+                [
+                    name,
+                    age(days),
+                    items[0].unit or "—",
+                    f"{len({i.run_order for i in items})}／{data.design.design_size}",
+                    len({(i.run_order, i.batch) for i in items}),
+                    len(items),
+                    num(min(values)),
+                    num(max(values)),
+                ]
+            )
+        corrected = sum(item.superseded for item in data.measurements)
+        self.add(
+            Table(
+                "實測數據概況",
+                ["量測項目", "齡期", "單位", "#完成組合", "#獨立拌次", "#試體", "#最小值", "#最大值"],
+                rows,
+            ),
+            Paragraph(
+                "各試體的實測值見附錄 B。同一拌次的試體先取平均，以拌次為分析單位。"
+                + (f"有 {corrected} 筆數據經過更正，原值與原因見附錄 C。" if corrected else "")
+            ),
+        )
+        latest = {(mix.run_order, mix.batch): mix for mix in data.mixes}
+        if latest:
+            names = list(next(iter(latest.values())).actual)
+            planned = {run.run_order: run.actual for run in data.design.runs}
+            self.add(
+                Table(
+                    "實際配比（秤料後的實測值；括號內為設計值）",
+                    ["#試驗順序", "拌次", *(f"#{self._factor(name)}" for name in names)],
+                    [
+                        [
+                            order,
+                            batch,
+                            *(
+                                f"{num(mix.actual[n], 6)}（{num(planned[order][n], 6)}）"
+                                for n in names
+                            ),
+                        ]
+                        for (order, batch), mix in sorted(latest.items())
+                    ],
+                )
+            )
+
+    def _analyses(self) -> None:
+        self.add(Heading("4. 統計分析"))
+        if not self.data.analyses:
+            self.add(Paragraph("本報告沒有納入統計分析。"))
+        for number, (key, analysis) in enumerate(self.data.analyses.items(), 1):
+            self._analysis(f"4.{number}", key, analysis)
+
+    def _analysis(self, number: str, key: str, analysis: Analysis) -> None:
+        result, model = analysis.result, analysis.request["model"]
+        name, unit = self._name(analysis), self._unit(analysis)
+        summary, coding = result["summary"], result["coding"]
+        self.add(
+            Heading(f"{number} {with_unit(name, unit)}", 2),
+            Paragraph(
+                f"{'二次' if model['type'] == 'quadratic' else '一次'}迴歸模型，"
+                f"{'含' if model['include_interactions'] else '不含'}二因子交互作用；"
+                f"以 {summary['observations']} 個獨立拌次、{result['descriptive']['specimens']} "
+                f"個試體分析。分析編號 {key}，{when(as_utc(analysis.created_at))}"
+                + (f"，{analysis.author}" if analysis.author else "")
+                + "。"
+            ),
+        )
+        cv = result.get("cross_validation")
+        self.add(
+            Table(
+                f"{name}模型摘要",
+                ["#R²", "#調整 R²", "#預測 R²", "#模型標準誤", "#實測平均", "#拌次間標準差"],
+                [
+                    [
+                        num(summary["r2"], 3),
+                        num(summary["adjusted_r2"], 3),
+                        num(cv["predicted_r2"], 3) if cv else "—",
+                        num(summary["rmse"], 3),
+                        num(result["descriptive"]["mean"]),
+                        num(result["descriptive"]["std"], 3),
+                    ]
+                ],
+            )
+        )
+        if "anova" in result:
+            self._anova(name, result)
+        coefficients = result["coefficients"]
+        self.add(
+            Table(
+                f"{name}迴歸係數（編碼值）",
+                ["模型項", "#係數", "#標準誤", "#t 值", "#p 值", "#95% 信賴區間", "#VIF"],
+                [
+                    [
+                        row["term"],
+                        num(row["estimate"]),
+                        num(row["std_error"]),
+                        num(row["t"]),
+                        p_value(row["p"]),
+                        between([row["ci_low"], row["ci_high"]])
+                        if row["ci_low"] is not None
+                        else "—",
+                        num(row.get("vif"), 3),
+                    ]
+                    for row in coefficients
+                ],
+            )
+        )
+        if coding:
+            self.add(
+                Paragraph(
+                    "編碼方式："
+                    + "；".join(
+                        f"{n} = {num(c['center'])} + {num(c['unit'])} × 編碼值"
+                        for n, c in coding.items()
+                    )
+                    + "。",
+                    "note",
+                )
+            )
+        if len(coding) >= 2:
+            labels = {n: self._factor(n) for n in coding}
+            png, fixed = charts.surfaces(analysis, labels, with_unit(name, unit))
+            held = [
+                f"{'左中右'[i] if len(fixed) == 3 else '左右'[i]}圖固定 {self._settings(f)}"
+                if len(fixed) > 1
+                else f"固定 {self._settings(f)}"
+                for i, f in enumerate(fixed)
+                if f
+            ]
+            more = len(coding) * (len(coding) - 1) // 2 - len(fixed)
+            caption = f"{name}反應曲面（模型預測值，非實測）"
+            if held:
+                caption += "。" + "；".join(held)
+            if more:
+                caption += f"。只列影響最大的 {len(fixed)} 組因子，另有 {more} 組未列出"
+            self.add(Figure(caption + "。離試驗點太遠的區域留白。", png))
+        if "diagnostics" in result:
+            diagnostics = result["diagnostics"]
+            suffix = f"（{unit}）" if unit else ""
+            self.add(Figure(f"{name}模型診斷圖。", charts.diagnostics(analysis, suffix)))
+            self.add(
+                Bullets(
+                    [
+                        _test("殘差常態性", diagnostics["normality"], "殘差可能不符合常態分布"),
+                        _test(
+                            "等變異性", diagnostics["equal_variance"], "變異可能隨預測值改變"
+                        ),
+                    ]
+                )
+            )
+        excluded = [
+            f"依使用者指定排除 {item['response_id']}：{item['reason']}"
+            for item in analysis.request["exclude"]
+        ]
+        self._warnings(
+            [f"{note}。" for note in self.data.outdated.get(key, [])]
+            + excluded
+            + result["warnings"]
+        )
+
+    def _anova(self, name: str, result: dict[str, Any]) -> None:
+        lack = result.get("lack_of_fit") or {}
+        rows = []
+        for row in result["anova"]:
+            rows.append(row)
+            if row["source"] == "殘差":
+                if lack.get("lack_of_fit"):
+                    rows.append(lack["lack_of_fit"])
+                if lack.get("pure_error"):
+                    rows.append({"source": "純誤差", **lack["pure_error"]})
+        self.add(
+            Table(
+                f"{name}變異數分析（調整後平方和）",
+                ["來源", "#自由度", "#平方和", "#均方", "#F 值", "#p 值", f"判讀（α = {ALPHA}）"],
+                [
+                    [
+                        row["source"] if row["source"] in TOTALS else f"　{row['source']}",
+                        row["df"],
+                        num(row["ss"]),
+                        num(row.get("ms")),
+                        num(row.get("f")),
+                        p_value(row.get("p")),
+                        ""
+                        if row.get("p") is None
+                        else "顯著"
+                        if row["p"] < ALPHA
+                        else "不顯著",
+                    ]
+                    for row in rows
+                ],
+            )
+        )
+        if lack.get("note"):
+            self.add(Paragraph(f"失適性：{lack['note']}", "note"))
+        self.add(
+            Paragraph(
+                "統計顯著表示不太可能是隨機誤差，不代表影響大到有工程意義，請同時看係數大小。",
+                "note",
+            )
+        )
+
+    def _optimizations(self) -> None:
+        self.add(Heading("5. 多目標最佳化"))
+        if not self.data.optimizations:
+            self.add(Paragraph("本報告沒有納入最佳化。"))
+        for number, item in enumerate(self.data.optimizations, 1):
+            solution, request = item.solution, item.request
+            met = all(row.satisfied for row in solution.criteria)
+            self.add(
+                Heading(f"5.{number} {'、'.join(item.criteria)}", 2),
+                Paragraph(
+                    f"以滿意度函數在試驗範圍內尋找最佳組合。編號 {item.optimization_id}，"
+                    f"{when(item.created_at)}"
+                    + (f"，{item.created_by}" if item.created_by else "")
+                    + "。"
+                ),
+                Table(
+                    "使用者設定的要求",
+                    ["項目", "依據", "要求", "#下限", "#目標", "#上限", "#重要性"],
+                    [
+                        [
+                            with_unit(row.name, row.unit),
+                            c["analysis_id"] or f"公式 {c['formula']}",
+                            GOALS[c["goal"]],
+                            num(c["low"]),
+                            num(c["target"]),
+                            num(c["high"]),
+                            "—" if c["goal"] == "range" else num(c["importance"]),
+                        ]
+                        for row, c in zip(solution.criteria, request["criteria"], strict=True)
+                    ],
+                ),
+            )
+            limits = [
+                f"{name} "
+                + (
+                    "、".join(limit["levels"])
+                    if limit["levels"]
+                    else f"{num(limit['low'])} 至 {num(limit['high'])}"
+                )
+                for name, limit in request["factor_limits"].items()
+            ]
+            if limits:
+                self.add(Paragraph("另外限制的因子範圍：" + "；".join(limits) + "。"))
+            batches = request["confirmation_batches"]
+            self.add(
+                Table(
+                    "最佳化建議值" if met else "最接近的結果（未符合所有要求）",
+                    ["因子", "#建議值"],
+                    [[self._factor(k), num(v)] for k, v in solution.settings.items()],
+                ),
+                Table(
+                    "此配比的模型預測值（非實測）",
+                    ["項目", "#預測值", "#單一拌次 95% 預測區間", f"#{batches} 拌次平均 95% 預測區間",
+                     "預測值是否符合"],
+                    [
+                        [
+                            with_unit(row.name, row.unit),
+                            num(row.value),
+                            between(row.batch_interval),
+                            between(row.confirmation_interval),
+                            "符合" if row.satisfied else "不符合",
+                        ]
+                        for row in solution.criteria
+                    ],
+                ),
+                Paragraph(
+                    f"整體滿意度 {num(solution.desirability, 3)}（0 至 1）。「符合」指預測值符合"
+                    "要求，不保證每一拌次都合格。公式項目依公式計算，沒有預測區間。",
+                    "note",
+                ),
+            )
+            self._warnings(item.warnings)
+
+    def _confirmations(self) -> None:
+        self.add(Heading("6. 確認試驗"))
+        if not self.data.confirmations:
+            self.add(Paragraph("本報告沒有納入確認試驗。"))
+        for number, item in enumerate(self.data.confirmations, 1):
+            made = max((len(check.batches) for check in item.checks), default=0)
+            self.add(
+                Heading(f"6.{number} {item.confirmation_id}：{STATUS[item.status]}", 2),
+                Paragraph(
+                    f"依據最佳化 {item.optimization_id}；{when(item.created_at)} 建立"
+                    + (f"，{item.created_by}" if item.created_by else "")
+                    + f"。預定配比：{self._settings(item.settings)}。預定 {item.planned_batches} "
+                    f"個獨立拌次，已有 {made} 個拌次的實測值。"
+                ),
+            )
+            if item.notes:
+                self.add(Paragraph(f"備註：{item.notes}"))
+            yes_no = {True: "是", False: "否", None: "—"}
+            self.add(
+                Table(
+                    "確認試驗判定",
+                    ["項目", "#模型預測值", "#95% 預測區間", "#實測平均", "在區間內", "符合要求"],
+                    [
+                        [
+                            with_unit(check.name, check.unit),
+                            num(check.predicted),
+                            between(check.interval),
+                            num(check.measured) if check.source == "model" else "依公式計算",
+                            yes_no[check.inside],
+                            yes_no[check.meets_goal],
+                        ]
+                        for check in item.checks
+                    ],
+                )
+            )
+            if any(check.batches for check in item.checks):
+                values = [v for v in item.values if not v.superseded]
+                self.add(
+                    Table(
+                        "確認試驗實測值",
+                        ["項目", "拌次", "試體實測值", "#平均"],
+                        [
+                            [
+                                check.name,
+                                batch.batch,
+                                "、".join(
+                                    f"{v.specimen}：{num(v.value, 6)}"
+                                    for v in values
+                                    if v.batch == batch.batch
+                                    and v.analysis_id == check.analysis_id
+                                ),
+                                num(batch.mean),
+                            ]
+                            for check in item.checks
+                            for batch in check.batches
+                        ],
+                    )
+                )
+            mixes = [mix for mix in item.mixes if not mix.superseded]
+            if mixes:
+                names = list(mixes[0].actual)
+                self.add(
+                    Table(
+                        "確認試驗的實際配比",
+                        ["拌次", *(f"#{self._factor(n)}" for n in names)],
+                        [[mix.batch, *(num(mix.actual[n], 6) for n in names)] for mix in mixes],
+                    )
+                )
+            self.add(
+                Paragraph(
+                    "判定標準：每項實測平均都在 95% 預測區間內，且符合所有要求，才算通過。"
+                    "通過只代表此配比的結果與模型一致，不代表模型在其他配比也準確。",
+                    "note",
+                )
+            )
+            self._warnings(item.warnings)
+
+    def _trace(self) -> None:
+        data = self.data
+        rows = [["設計", data.ids["design"], f"設計引擎 {data.design.engine_version}"]]
+        for key, analysis in data.analyses.items():
+            trace = analysis.trace
+            packages = "、".join(f"{k} {v}" for k, v in trace["packages"].items())
+            rows.append(
+                [
+                    "分析",
+                    key,
+                    (f"分析程式 {trace['analysis_version']}；Python {trace['python']}；{packages}\n"
+                    f"數據雜湊 {trace['input_data_hash']}"),
+                ]
+            )
+        for item in data.optimizations:
+            rows.append(
+                [
+                    "最佳化",
+                    item.optimization_id,
+                    (f"最佳化程式 {item.trace['optimization_version']}；"
+                    f"亂數種子 {item.trace['random_seed']}"),
+                ]
+            )
+        rows += [["確認試驗", item.confirmation_id, "—"] for item in data.confirmations]
+        self.add(
+            Heading("7. 紀錄追溯"),
+            Table("本報告使用的紀錄", ["類別", "編號", "版本與數據"], rows),
+        )
+
+    def _appendix(self) -> None:
+        data, design = self.data, self.data.design
+        names = [factor["name"] for factor in design.factors]
+        blocked = any(run.block is not None for run in design.runs)
+        self.add(
+            PageBreak(),
+            Heading("附錄 A　試驗矩陣（設計值）"),
+            Table(
+                None,
+                ["#順序", "類型", *(["#區集"] if blocked else []),
+                 *(f"#{self._factor(n)}" for n in names)],
+                [
+                    [
+                        run.run_order,
+                        POINT_TYPES.get(run.point_type, run.point_type),
+                        *([run.block] if blocked else []),
+                        *(num(run.actual[n], 6) for n in names),
+                    ]
+                    for run in design.runs
+                ],
+            ),
+        )
+        groups: dict[tuple[str, float], dict[tuple[int, str], list[Measurement]]] = {}
+        for item in data.measurements:
+            if not item.superseded:
+                group = groups.setdefault((item.name, item.age_days), {})
+                group.setdefault((item.run_order, item.batch), []).append(item)
+        if groups:
+            self.add(Heading("附錄 B　各試體實測值"))
+        for (name, days), batches in groups.items():
+            rows = []
+            for (order, batch), items in batches.items():
+                mean = sum(item.value for item in items) / len(items)
+                authors = "、".join(dict.fromkeys(i.created_by for i in items if i.created_by))
+                for start in range(0, len(items), SPECIMENS_PER_ROW):
+                    part = items[start : start + SPECIMENS_PER_ROW]
+                    text = "、".join(f"{i.specimen}：{num(i.value, 6)}" for i in part)
+                    rows.append(
+                        [order, batch, text, "" if start else num(mean),
+                         "" if start else authors or "—"]
+                    )
+            unit = next((i.unit for group in batches.values() for i in group if i.unit), None)
+            self.add(
+                Table(
+                    with_unit(f"{name} {age(days)}", unit),
+                    ["#順序", "拌次", "試體實測值", "#平均", "填寫人"],
+                    rows,
+                )
+            )
+        rows = self._corrections()
+        if rows:
+            self.add(
+                Heading("附錄 C　數據更正紀錄"),
+                Table(None, ["項目", "位置", "原值", "更正後", "原因", "更正人", "時間"], rows),
+            )
+
+    def _corrections(self) -> list[list[object]]:
+        rows: list[list[object]] = []
+
+        def collect(items: list[tuple], text) -> None:
+            """`items` are (identity, label, place, record), older versions first."""
+            previous: dict[Any, Any] = {}
+            for identity, label, place, record in items:
+                if identity in previous:
+                    rows.append(
+                        [label, place, text(previous[identity]), text(record),
+                         getattr(record, "reason", None) or record.correction_reason or "—",
+                         record.created_by or "—", when(record.created_at)]
+                    )
+                previous[identity] = record
+
+        def mix_text(mix: Any) -> str:
+            return "、".join(f"{k} {num(v, 6)}" for k, v in mix.actual.items())
+
+        collect(
+            [
+                ((m.name, m.age_days, m.run_order, m.batch, m.specimen),
+                 f"{m.name}（{age(m.age_days)}）",
+                 f"順序 {m.run_order}／{m.batch}／{m.specimen}", m)
+                for m in self.data.measurements
+            ],
+            lambda m: num(m.value, 6),
+        )
+        collect(
+            [((m.run_order, m.batch), "實際配比", f"順序 {m.run_order}／{m.batch}", m)
+             for m in self.data.mixes],
+            mix_text,
+        )
+        for item in self.data.confirmations:
+            key = item.confirmation_id
+            collect(
+                [((v.analysis_id, v.batch, v.specimen), f"確認試驗數據（{v.analysis_id}）",
+                  f"{key}／{v.batch}／{v.specimen}", v) for v in item.values],
+                lambda v: num(v.value, 6),
+            )
+            collect(
+                [(m.batch, "確認試驗實際配比", f"{key}／{m.batch}", m) for m in item.mixes],
+                mix_text,
+            )
+        return rows
+
+
+def _test(name: str, test: dict[str, Any] | None, concern: str) -> str:
+    if not test:
+        return f"{name}：無法檢定。"
+    verdict = concern if test["p"] < ALPHA else "沒有發現明顯問題"
+    return f"{name}（{test['test']}）：p = {p_value(test['p'])}，{verdict}。"
