@@ -5,6 +5,7 @@ import {
   getAll,
   post,
   type AnalysisSummary,
+  type ConfirmationSummary,
   type Criterion,
   type Design,
   type FactorLimit,
@@ -15,6 +16,7 @@ import {
 import { age, date, GOALS, parseNumber, withUnit } from '../format'
 import { go, useAction, useLoad } from '../hooks'
 import type { Dataset } from '../measurements'
+import { ConfirmationList } from './ConfirmationList'
 import { Card, ErrorBox, Field, Loading } from './ui'
 
 const FORMULA = 'formula'
@@ -78,16 +80,17 @@ function number(label: string, value: string): number | null {
 export function OptimizeTab({ design, datasets }: { design: Design; datasets: Dataset[] }) {
   const id = design.design_id
   const loaded = useLoad(id, async () => {
-    const [analyses, past] = await Promise.all([
+    const [analyses, past, confirmations] = await Promise.all([
       getAll<AnalysisSummary>(`analysis?design_id=${id}`),
       getAll<OptimizationSummary>(`optimization?design_id=${id}`),
+      getAll<ConfirmationSummary>(`confirmations?design_id=${id}`),
     ])
     const last = past.at(-1)
     const previous = last && (await get<Optimization>(`optimization/${last.optimization_id}`))
-    return { analyses: analyses.reverse(), past: past.reverse(), previous }
+    return { analyses: analyses.reverse(), past: past.reverse(), previous, confirmations: confirmations.reverse() }
   })
   if (!loaded.data) return <Loading error={loaded.error} />
-  const { analyses, past, previous } = loaded.data
+  const { analyses, past, previous, confirmations } = loaded.data
   return (
     <>
       <Card
@@ -119,6 +122,7 @@ export function OptimizeTab({ design, datasets }: { design: Design; datasets: Da
           </ul>
         )}
       </Card>
+      <ConfirmationList items={confirmations} />
     </>
   )
 }

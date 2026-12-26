@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { getAll, post, type Analysis, type AnalysisSummary, type Design } from '../api'
+import { get, getAll, post, type Analysis, type AnalysisSummary, type Design, type Mix } from '../api'
 import { age, date } from '../format'
 import { go, useAction, useLoad } from '../hooks'
 import { latestOnly, type Dataset } from '../measurements'
@@ -8,6 +8,8 @@ import { Card, ErrorBox, Field, Loading } from './ui'
 export function AnalysisTab({ design, datasets }: { design: Design; datasets: Dataset[] }) {
   const id = design.design_id
   const past = useLoad(id, () => getAll<AnalysisSummary>(`analysis?design_id=${id}`))
+  const mixes = useLoad(id, () => get<Mix[]>(`mixes?design_id=${id}`))
+  const [useActual, setUseActual] = useState(true)
   const [key, setKey] = useState(datasets[0]?.key)
   // Two-level factors cannot support squared terms, so start such designs with a linear model.
   const curved = design.design_matrix.some((run) => Object.values(run.coded).some((x) => Math.abs(x) !== 1))
@@ -23,6 +25,7 @@ export function AnalysisTab({ design, datasets }: { design: Design; datasets: Da
       response: dataset!.response,
       age_days: dataset!.age_days,
       model: { type, include_interactions: interactions },
+      use_actual_settings: useActual,
       exclude,
     })
     go(`analysis/${analysis.analysis_id}`)
@@ -74,6 +77,16 @@ export function AnalysisTab({ design, datasets }: { design: Design; datasets: Da
               />
               包含二因子交互作用
             </label>
+            {(mixes.data?.length ?? 0) > 0 && (
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={useActual}
+                  onChange={(event) => setUseActual(event.target.checked)}
+                />
+                使用實際配比（已登錄 {mixes.data!.length} 個拌次，其餘使用設計值）
+              </label>
+            )}
             <details>
               <summary>排除數據</summary>
               <p className="note">只排除有具體原因的數據，例如試體破損。原因會隨分析保存。</p>

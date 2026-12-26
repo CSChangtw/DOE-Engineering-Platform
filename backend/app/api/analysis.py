@@ -7,7 +7,7 @@ from app.api.deps import Limit, Offset, SessionDep
 from app.api.ids import get_by_public_id, public_id
 from app.db.base import as_utc
 from app.doe_engine.errors import DOEError
-from app.models import Analysis, Design, Project, ResponseValue
+from app.models import Analysis, BatchMix, Design, Project, ResponseValue
 from app.schemas.analysis import (
     AnalysisCreate,
     AnalysisOptions,
@@ -17,6 +17,7 @@ from app.schemas.analysis import (
     SurfaceRequest,
 )
 from app.services.analysis import analyse, batch_observations, select_age, trace
+from app.services.mixes import current_mixes
 from app.services.prediction import response_surface
 from app.services.responses import fetch, responses_query
 
@@ -77,8 +78,11 @@ def create_analysis(body: AnalysisCreate, session: SessionDep) -> AnalysisRead:
     if not rows:
         raise DOEError("DOE_INVALID_INPUT", "所有數據都被排除，無法分析。")
 
-    observations = batch_observations(rows)
+    mixes = current_mixes(session, design) if body.use_actual_settings else {}
+    observations = batch_observations(design, rows, mixes)
     for observation in observations:
+        if "mix_id" in observation:
+            observation["mix_id"] = public_id(BatchMix, observation["mix_id"])
         for specimen in observation["specimens"]:
             specimen["response_id"] = public_id(ResponseValue, specimen["response_id"])
     result = analyse(

@@ -79,7 +79,7 @@ class DesignOptimizer:
 
     # --- Evaluation ---
 
-    def _coded(self, points: np.ndarray, combination: tuple) -> dict[str, np.ndarray]:
+    def coded(self, points: np.ndarray, combination: tuple) -> dict[str, np.ndarray]:
         settings = {name: points[:, i] for i, name in enumerate(self.continuous)}
         for name, level in zip(self.levels, combination, strict=True):
             settings[name] = np.full(len(points), level)
@@ -92,7 +92,7 @@ class DesignOptimizer:
         }
 
     def values(self, points: np.ndarray, combination: tuple) -> np.ndarray:
-        coded, actual = self._coded(points, combination), self._actual(points)
+        coded, actual = self.coded(points, combination), self._actual(points)
         predicted = {key: model.predict(coded) for key, model in self.models.items()}
         return np.column_stack(
             [
@@ -113,7 +113,7 @@ class DesignOptimizer:
         values = self.values(point[None], combination)
         if not np.isfinite(values).all():
             raise DOEError("DOE_ANALYSIS_FAILED", "公式在此組合無法計算，例如除以零。")
-        coded = self._coded(point[None], combination)
+        coded = self.coded(point[None], combination)
         rows = []
         for index, (criterion, goal) in enumerate(zip(self.criteria, self.goals, strict=True)):
             column = values[:, index]
@@ -128,11 +128,6 @@ class DesignOptimizer:
                     [value - t * width, value + t * width]
                     for width in (float(np.sqrt(leverage + e)) for e in (0, 1, 1 / batches))
                 ]
-            if goal.is_objective:
-                desirability = float(goal.desirability(column)[0])
-                satisfied = float(goal.shortfall(column)[0]) == 0
-            else:
-                desirability, satisfied = None, float(goal.violation(column)[0]) <= 1e-9
             rows.append(
                 {
                     "name": self.labels[index],
@@ -140,8 +135,10 @@ class DesignOptimizer:
                     "source": "model" if criterion.analysis_id else "formula",
                     "goal": criterion.goal,
                     "value": value,
-                    "desirability": desirability,
-                    "satisfied": satisfied,
+                    "desirability": (
+                        float(goal.desirability(column)[0]) if goal.is_objective else None
+                    ),
+                    "satisfied": bool(goal.accepts(column)[0]),
                     "mean_interval": intervals[0],
                     "batch_interval": intervals[1],
                     "confirmation_interval": intervals[2],
@@ -178,6 +175,23 @@ class DesignOptimizer:
         return warnings
 
     # --- User input in actual units ---
+
+    def points(self, rows: list[dict[str, float]]) -> np.ndarray:
+        """Coded points of measured settings, which may lie outside the tested range."""
+        return np.array(
+            [
+                [(row[n] - self.coding[n]["center"]) / self.coding[n]["unit"]
+                 for n in self.continuous]
+                for row in rows
+            ]
+        )
+
+    def inside(self, points: np.ndarray) -> np.ndarray:
+        """Whether each point is within the tested region, give or take batching tolerance."""
+        slack = 0.05
+        low, high = (np.array([self.bounds[n][i] for n in self.continuous]) for i in (0, 1))
+        within = ((points >= low - slack) & (points <= high + slack)).all(axis=1)
+        return within & (np.sqrt((points**2).sum(axis=1)) <= np.sqrt(self.reach) + slack)
 
     def _code(self, name: str, value: float) -> float:
         """Code an actual value, rejecting values outside the tested range."""

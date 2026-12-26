@@ -53,6 +53,12 @@ class Goal:
             result = np.maximum(result, (values - self.high) / scale)
         return result
 
+    def accepts(self, values: np.ndarray) -> np.ndarray:
+        """Whether each value meets the hard requirement of the goal."""
+        if self.is_objective:
+            return self.shortfall(values) == 0
+        return self.violation(values) <= 1e-9
+
     def loss(self, values: np.ndarray) -> np.ndarray:
         """Quantity to minimize when comparing trade-offs."""
         if self.kind == "maximize":

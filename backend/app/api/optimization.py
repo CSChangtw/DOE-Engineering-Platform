@@ -7,7 +7,7 @@ from app.api.deps import Limit, Offset, SessionDep
 from app.api.ids import get_by_public_id, public_id
 from app.db.base import as_utc
 from app.doe_engine.errors import DOEError
-from app.models import Analysis, Design, Optimization, ResponseValue
+from app.models import Analysis, BatchMix, Design, Optimization, ResponseValue
 from app.schemas.optimization import (
     Criterion,
     EvaluateRequest,
@@ -17,6 +17,7 @@ from app.schemas.optimization import (
     Solution,
 )
 from app.services.analysis import package_versions
+from app.services.mixes import design_mixes
 from app.services.optimization import OPTIMIZATION_VERSION, DesignOptimizer, model_warnings
 from app.services.responses import fetch, responses_query
 
@@ -57,6 +58,16 @@ def _load_analyses(
     return analyses
 
 
+def load_optimizer(
+    session: SessionDep, row: Optimization
+) -> tuple[DesignOptimizer, dict[str, Analysis]]:
+    """Rebuild the optimizer of a stored optimization, with the analyses it uses."""
+    request = OptimizationCreate(**row.request)
+    design = session.get(Design, row.design_id)
+    analyses = _load_analyses(session, request.criteria, design)
+    return DesignOptimizer(request.criteria, analyses), analyses
+
+
 @router.post("", status_code=201)
 def create_optimization(body: OptimizationCreate, session: SessionDep) -> OptimizationRead:
     design = get_by_public_id(session, Design, body.design_id)
@@ -68,6 +79,10 @@ def create_optimization(body: OptimizationCreate, session: SessionDep) -> Optimi
         public_id(ResponseValue, row.response.id)
         for row in fetch(session, responses_query(design))
     }
+    mixes = {
+        (run.run_order, batch.label): public_id(BatchMix, mix.id)
+        for mix, batch, run in design_mixes(session, design)
+    }
     for key, analysis in analyses.items():
         label = next(
             name
@@ -78,6 +93,13 @@ def create_optimization(body: OptimizationCreate, session: SessionDep) -> Optimi
         used = {s["response_id"] for row in analysis.data for s in row["specimens"]}
         if used - current:
             result["warnings"].append(f"「{label}」所用的數據後來有更正，請重新分析後再最佳化。")
+        if analysis.request.get("use_actual_settings", True) and any(
+            mixes.get((row["run_order"], row["batch"])) != row.get("mix_id")
+            for row in analysis.data
+        ):
+            result["warnings"].append(
+                f"「{label}」分析後，實際配比有新增或更正，請重新分析後再最佳化。"
+            )
 
     row = Optimization(
         design_id=design.id,
@@ -119,9 +141,7 @@ def evaluate_settings(
 ) -> Solution:
     """Predict at other settings, e.g. the solution rounded to batchable proportions."""
     row = get_by_public_id(session, Optimization, optimization_id)
-    request = OptimizationCreate(**row.request)
-    design = get_by_public_id(session, Design, request.design_id)
-    analyses = _load_analyses(session, request.criteria, design)
-    optimizer = DesignOptimizer(request.criteria, analyses)
+    optimizer, _ = load_optimizer(session, row)
     point, combination = optimizer.locate(body.settings)
-    return Solution(**optimizer.describe(point, combination, request.confirmation_batches))
+    batches = row.request["confirmation_batches"]
+    return Solution(**optimizer.describe(point, combination, batches))

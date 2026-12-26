@@ -65,12 +65,17 @@ export function SurfaceCard({ analysis, design }: { analysis: Analysis; design: 
     </select>
   )
 
-  /** Settings that were actually tested, plus the center used by default. */
+  /** Design settings within the tested range, plus the center used by default. */
   const options = (name: string): Setting[] => {
-    const values = [...new Set(analysis.data.map((row) => row.actual[name]))]
-    if (!(name in analysis.result.coding)) return values
+    const tested = analysis.data.map((row) => row.actual[name])
+    if (!(name in analysis.result.coding)) return [...new Set(tested)]
+    // Offer the design's round settings; actual proportions may differ in every batch.
+    const [low, high] = [Math.min(...(tested as number[])), Math.max(...(tested as number[]))]
+    const values = design.design_matrix
+      .map((run) => run.actual[name] as number)
+      .filter((value) => value >= low && value <= high)
     const center = Number(analysis.result.coding[name].center.toPrecision(12))
-    return [...new Set([...(values as number[]), center])].sort((a, b) => a - b)
+    return [...new Set([...values, center])].sort((a, b) => a - b)
   }
 
   return (

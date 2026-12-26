@@ -78,3 +78,11 @@ x <- c(1, 0, 0.5, -0.5, -0.25, 0.25, 0.25)
 half <- qt(0.975, df.residual(fit)) * sqrt(drop(t(x) %*% vcov(fit) %*% x))
 emit("block_intervals", c("fit", "mean_low", "mean_high"),
      sum(x * coef(fit)) + c(0, -half, half))
+
+# Mean of three new batches made at slightly different settings (g = "Q").
+fit <- lm(terms(y ~ g + x + g:x + I(x^2), keep.order = TRUE), mixed)
+new <- data.frame(g = factor("Q", levels = levels(mixed$g)), x = c(0.5, 0.62, 0.35))
+x <- colMeans(model.matrix(delete.response(terms(fit)), new, contrasts.arg = fit$contrasts))
+center <- mean(predict(fit, new))
+half <- qt(0.975, df.residual(fit)) * sqrt(drop(t(x) %*% vcov(fit) %*% x) + sigma(fit)^2 / 3)
+emit("varied_batches", c("fit", "low", "high"), center + c(0, -half, half))

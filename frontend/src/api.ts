@@ -173,6 +173,8 @@ export interface Analysis extends AnalysisSummary {
       within_batch_std: number | null
     }
     coding: Record<string, { center: number; unit: number }>
+    /** Absent in analyses made before actual proportions could be recorded. */
+    measured_batches?: number
     warnings: string[]
   }
 }
@@ -245,6 +247,64 @@ export interface Optimization extends Omit<OptimizationSummary, 'criteria'> {
   warnings: string[]
 }
 
+export interface Mix {
+  mix_id: string
+  run_order: number
+  batch: string
+  actual: Record<string, number>
+}
+
+export type ConfirmationStatus = 'pending' | 'confirmed' | 'not_confirmed'
+
+export interface ConfirmationSummary {
+  confirmation_id: string
+  optimization_id: string
+  design_id: string
+  created_at: string
+  settings: Record<string, Setting>
+  planned_batches: number
+  status: ConfirmationStatus
+}
+
+export interface CriterionCheck {
+  name: string
+  unit: string | null
+  source: 'model' | 'formula'
+  analysis_id: string | null
+  goal: GoalKind
+  predicted: number | null
+  interval: [number, number] | null
+  measured: number | null
+  inside: boolean | null
+  meets_goal: boolean | null
+  batches: { batch: string; mean: number; specimens: number; meets_goal: boolean }[]
+}
+
+export interface ConfirmationValue {
+  value_id: string
+  analysis_id: string
+  batch: string
+  specimen: string
+  value: number
+  correction_reason: string | null
+  superseded: boolean
+  created_at: string
+}
+
+export interface Confirmation extends ConfirmationSummary {
+  planned: Solution
+  checks: CriterionCheck[]
+  warnings: string[]
+  mixes: {
+    batch: string
+    actual: Record<string, number>
+    correction_reason: string | null
+    superseded: boolean
+    created_at: string
+  }[]
+  values: ConfirmationValue[]
+}
+
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -275,6 +335,8 @@ function detailLines(details: Record<string, unknown>): string[] {
     target: '目標值',
     levels: '可用水準',
     factors: '因子',
+    batch: '拌次',
+    specimen: '試體',
     factor: '因子',
     count: '筆數',
     axial_low: '軸點下限',

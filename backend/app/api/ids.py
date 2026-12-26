@@ -7,6 +7,9 @@ from sqlalchemy.orm import Session
 from app.doe_engine.errors import DOEError
 from app.models import (
     Analysis,
+    BatchMix,
+    Confirmation,
+    ConfirmationValue,
     Design,
     Experiment,
     Factor,
@@ -23,6 +26,9 @@ _PREFIXES = {
     ResponseValue: "RSP",
     Analysis: "ANL",
     Optimization: "OPT",
+    BatchMix: "MIX",
+    Confirmation: "CNF",
+    ConfirmationValue: "CVL",
 }
 
 

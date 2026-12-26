@@ -1,11 +1,44 @@
 import { useState } from 'react'
-import { ApiError, get, post, type Design, type Optimization, type Setting, type Solution } from '../api'
+import {
+  ApiError,
+  get,
+  getAll,
+  post,
+  type Confirmation,
+  type ConfirmationSummary,
+  type Design,
+  type Optimization,
+  type Setting,
+  type Solution,
+} from '../api'
+import { ConfirmationList } from '../components/ConfirmationList'
 import { ParetoCard } from '../components/ParetoCard'
 import { Card, ErrorBox, Field, Loading, Tile, Warnings } from '../components/ui'
-import { date, GOALS, num, parseNumber, withUnit } from '../format'
-import { useAction, useLoad } from '../hooks'
+import { date, GOALS, interval, num, parseNumber, withUnit } from '../format'
+import { go, useAction, useLoad } from '../hooks'
 
-const interval = (range: [number, number] | null) => (range ? `${num(range[0])} 至 ${num(range[1])}` : '—')
+/** Start a confirmation test at the given settings, or at the solution when omitted. */
+function ConfirmButton({ id, label, settings }: { id: string; label: string; settings?: Record<string, Setting> }) {
+  const action = useAction()
+  return (
+    <>
+      <div className="actions">
+        <button
+          disabled={action.busy}
+          onClick={() =>
+            void action.run(async () => {
+              const created = await post<Confirmation>('confirmations', { optimization_id: id, settings })
+              go(`confirmations/${created.confirmation_id}`)
+            })
+          }
+        >
+          {label}
+        </button>
+      </div>
+      <ErrorBox error={action.error} />
+    </>
+  )
+}
 
 function CriteriaTable({ solution, batches }: { solution: Solution; batches: number }) {
   return (
@@ -116,6 +149,11 @@ function TryCard({ optimization, design }: { optimization: Optimization; design:
               : '不符合部分要求。'}
           </p>
           <CriteriaTable solution={result} batches={request.confirmation_batches} />
+          <ConfirmButton
+            id={optimization.optimization_id}
+            label="以此配比建立確認試驗"
+            settings={result.settings}
+          />
         </>
       )}
     </Card>
@@ -125,10 +163,14 @@ function TryCard({ optimization, design }: { optimization: Optimization; design:
 export function OptimizationPage({ id }: { id: string }) {
   const loaded = useLoad(id, async () => {
     const optimization = await get<Optimization>(`optimization/${id}`)
-    return { optimization, design: await get<Design>(`designs/${optimization.design_id}`) }
+    const [design, confirmations] = await Promise.all([
+      get<Design>(`designs/${optimization.design_id}`),
+      getAll<ConfirmationSummary>(`confirmations?design_id=${optimization.design_id}`),
+    ])
+    return { optimization, design, confirmations: confirmations.filter((item) => item.optimization_id === id) }
   })
   if (!loaded.data) return <Loading error={loaded.error} />
-  const { optimization, design } = loaded.data
+  const { optimization, design, confirmations } = loaded.data
   const { solution, request } = optimization
   const batches = request.confirmation_batches
 
@@ -158,9 +200,11 @@ export function OptimizationPage({ id }: { id: string }) {
         note="這是模型預測值，不是實測值。採用前請以建議配比做確認試驗，各拌次平均值應落在預測區間內。"
       >
         <CriteriaTable solution={solution} batches={batches} />
+        <ConfirmButton id={id} label="以建議配比建立確認試驗" />
       </Card>
       <TryCard optimization={optimization} design={design} />
       {optimization.pareto.length > 1 && <ParetoCard optimization={optimization} />}
+      <ConfirmationList items={confirmations} />
       <div className="actions">
         <a className="button" href={`#/designs/${design.design_id}/optimize`}>
           調整要求再計算

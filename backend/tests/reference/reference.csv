@@ -240,3 +240,6 @@ intervals,three_high,49.9105986007438
 block_intervals,fit,81.452327210562
 block_intervals,mean_low,81.2887573956381
 block_intervals,mean_high,81.615897025486
+varied_batches,fit,47.551998875
+varied_batches,low,45.265276877699
+varied_batches,high,49.838720872301

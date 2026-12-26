@@ -3,6 +3,8 @@ import { ApiError, post, upload, type DataRow, type Design, type Measurement } f
 import { age, date, num, parseNumber, withUnit } from '../format'
 import { useAction } from '../hooks'
 import { latestOnly, type Dataset } from '../measurements'
+import { CorrectionForm } from './CorrectionForm'
+import { DesignMixCard } from './DesignMixCard'
 import { Card, ErrorBox, Field } from './ui'
 
 interface Entry {
@@ -252,48 +254,6 @@ function EntryCard({ design, reload }: { design: Design; reload: () => Promise<v
   )
 }
 
-function CorrectionForm(props: { row: Measurement; onDone: () => Promise<void>; onCancel: () => void }) {
-  const [value, setValue] = useState('')
-  const [reason, setReason] = useState('')
-  const action = useAction()
-  const { row } = props
-  return (
-    <form
-      className="notice warning"
-      onSubmit={(event) => {
-        event.preventDefault()
-        void action.run(async () => {
-          const number = parseNumber(value)
-          if (number === null || !Number.isFinite(number)) throw new ApiError('更正值必須是數值。')
-          await post(`responses/${row.response_id}/corrections`, { value: number, reason })
-          await props.onDone()
-        })
-      }}
-    >
-      <strong>
-        更正試驗順序 {row.run_order}、拌次 {row.batch}、試體 {row.specimen}（原值 {row.value}）
-      </strong>
-      <div className="form">
-        <Field label="更正後的值">
-          <input autoFocus inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} />
-        </Field>
-        <Field label="原因" hint="原值會保留在紀錄中">
-          <input value={reason} onChange={(e) => setReason(e.target.value)} />
-        </Field>
-      </div>
-      <div className="actions">
-        <button className="primary" disabled={action.busy || !value.trim() || !reason.trim()}>
-          保存更正
-        </button>
-        <button type="button" onClick={props.onCancel}>
-          取消
-        </button>
-      </div>
-      <ErrorBox error={action.error} />
-    </form>
-  )
-}
-
 function DatasetCard(props: { design: Design; dataset: Dataset; reload: () => Promise<void> }) {
   const { design, dataset, reload } = props
   const [correcting, setCorrecting] = useState<Measurement>()
@@ -309,7 +269,8 @@ function DatasetCard(props: { design: Design; dataset: Dataset; reload: () => Pr
       {correcting && (
         <CorrectionForm
           key={correcting.response_id}
-          row={correcting}
+          title={`更正試驗順序 ${correcting.run_order}、拌次 ${correcting.batch}、試體 ${correcting.specimen}（原值 ${correcting.value}）`}
+          path={`responses/${correcting.response_id}/corrections`}
           onCancel={() => setCorrecting(undefined)}
           onDone={async () => {
             await reload()
@@ -364,6 +325,7 @@ export function DataTab(props: { design: Design; datasets: Dataset[]; reload: ()
   return (
     <>
       <EntryCard design={props.design} reload={props.reload} />
+      <DesignMixCard design={props.design} datasets={props.datasets} />
       {props.datasets.map((dataset) => (
         <DatasetCard key={dataset.key} {...props} dataset={dataset} />
       ))}
