@@ -13,7 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.agents.skills import skills
+from app.agents import skills
 from app.api import analysis, confirmations, designs, optimization, projects, reports, signal
 from app.api.ids import get_by_public_id, public_id
 from app.api.outdated import outdated_notes
@@ -260,10 +260,8 @@ class PreviewInput(RequestModel):
 
 
 def _load_skill(session: Session, project: Project, body: SkillInput) -> Reading:
-    skill = skills().get(body.name)
-    if skill is None:
-        raise DOEError("DOE_NOT_FOUND", "沒有這個 Skill。", available=list(skills()))
-    return Reading(f"載入 Skill {skill.name} {skill.version}", skill.text)
+    row = skills.load(session, body.name, TOOLS)
+    return Reading(f"載入 Skill {body.name} {row.label}", row.text)
 
 
 def _get_project(session: Session, project: Project, _: Nothing) -> Reading:

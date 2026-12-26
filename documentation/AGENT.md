@@ -58,7 +58,24 @@
 - Skill 不含計算程式。計算、輸入格式與測試在各自的引擎中，不另外複製到 Skill 資料夾；這與 SRS 5.4 的資料夾範例不同。
 - 設計方法 Skill 的範例、選項與試驗次數表由 `backend/tests/test_skills.py` 以實際引擎驗證。
 - `concrete-materials` 的內容是一般經驗，不是規範，**建議由熟悉混凝土的工程師審閱**。
-- 修改內容時請更新 `version`：更正文字用 PATCH，增加內容用 MINOR，改變流程用 MAJOR。
+
+### 啟用、停用與版本
+
+系統管理員在網頁的「AI Skill」管理；其他人只能閱讀已發布的內容。
+
+1. **修改：** 開啟 Skill，按「以此建立新版本」。儲存後是草稿，AI 還不會使用。
+2. **檢查：** 平台自動核對內容提到的工具是否存在；設計方法另以實際引擎核對範例、選項與試驗次數。頁面會列出問題與差異，全部通過才能發布。檢查不判斷專業內容是否正確，發布前請由熟悉的人審閱。
+3. **發布：** 之後的新對話使用新版本。已開始的對話維持原版本，因此同一段對話的依據不會中途改變。
+4. **換回舊版：** 選擇任何已發布的版本，按「改用此版本」。
+5. **封存：** 不再使用的版本。內容仍保留，已使用它的對話可以繼續。
+6. **停用：** 所有對話立即不能再載入，但先前已載入的文字仍留在該對話中。重新啟用後，新的對話才會列出它。
+
+- 版本號採 Semantic Versioning，依修改幅度自動編號：修正文字為 PATCH，增加內容為 MINOR，改變流程為 MAJOR。
+- 已發布的內容不能修改或刪除。發布、封存、啟用、停用與草稿的異動都記入操作紀錄。
+- 更新平台時，若目前使用平台附帶的最新版本，會自動改用新版；若管理員選了自訂或較舊的版本則保留，並提示有較新的版本。
+- 平台更新後，若自訂版本提到已不存在的工具，AI 載入時會收到 `DOE_SKILL_VERSION_ERROR`，請改用平台版本或另建新版本。
+
+開發人員修改 `SKILL.md` 時須提高 `version`，並在 `backend/tests/skill_versions.json` 加入新的一行；測試會檢查。
 
 ## API
 
@@ -72,10 +89,18 @@
 | POST | `/agent/tasks/{task_id}/actions/{action_id}/confirm` | 確認並執行提案 |
 | POST | `/agent/tasks/{task_id}/actions/{action_id}/reject` | 不採用 |
 
+| GET | `/skills`、`/skills/{skill_id}` | Skill 清單與規格，例如 `S15` |
+| PATCH | `/skills/{skill_id}` | 啟用或停用：`{"enabled": false}` |
+| GET | `/skills/{skill_id}/versions/{version_id}` | 某版本的內容、檢查結果與差異 |
+| POST／PUT／DELETE | `/skills/{skill_id}/versions`、`…/{version_id}` | 建立、修改、刪除草稿 |
+| POST | `/skills/{skill_id}/versions/{version_id}/publish`、`…/archive` | 發布（或改用）、封存 |
+
+Skill 的異動只限系統管理員。
+
 與 SRS 7.6 的差異：不使用 `mode` 與 `permissions`，因為 AI 會自行判斷任務，而所有寫入都須逐項確認。
 
 ## 尚未支援
 
 - 確認試驗的建立（可讀取已有紀錄的摘要）。
-- Skill 的啟用、停用與發布管理，以及 `/skills` 端點。Skill 隨程式一起發布，修改後須重新建置。
+- 在網頁新增第 18 個以後的 Skill，或上傳程式。管理員只能修改現有 17 個 Skill 的文字。
 - ChatGPT 外部呼叫。

@@ -5,7 +5,6 @@ import json
 from functools import cache
 from typing import Any
 
-from app.agents.skills import skills
 from app.agents.tools import TOOLS
 
 ROLE = """你是「DOE 工程材料實驗平台」的 AI 助理，協助工程師規劃試驗、解讀分析與尋找較佳配比。用繁體中文回答。
@@ -37,9 +36,12 @@ ROLE = """你是「DOE 工程材料實驗平台」的 AI 助理，協助工程�
 
 
 @cache
-def instructions() -> tuple[str, list[dict[str, Any]], str]:
-    """System prompt, tool definitions, and a version that changes with either."""
-    listing = "\n".join(f"- `{skill.name}`：{skill.description}" for skill in skills().values())
+def instructions(skills: tuple[tuple[str, str], ...]) -> tuple[str, list[dict[str, Any]], str]:
+    """System prompt, tool definitions, and a version that changes with either.
+
+    `skills` are the names and descriptions of those the conversation may load.
+    """
+    listing = "\n".join(f"- `{name}`：{description}" for name, description in skills) or "（無）"
     system = f"{ROLE}\n\n# 可載入的 Skill\n{listing}"
     tools = [tool.definition() for tool in TOOLS.values()]
     digest = hashlib.sha256((system + json.dumps(tools, ensure_ascii=False)).encode())

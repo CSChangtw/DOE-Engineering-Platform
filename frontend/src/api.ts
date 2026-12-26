@@ -63,6 +63,41 @@ export interface AgentTask extends AgentTaskSummary {
   entries: { source: 'user' | 'assistant'; text: string; created_at: string; actions: AgentAction[] }[]
 }
 
+export interface Skill {
+  skill_id: string
+  name: string
+  category: string
+  engine: string
+  description: string
+  enabled: boolean
+  version: string
+  origin: 'platform' | 'custom'
+  newer: string | null
+}
+
+export interface SkillVersionSummary {
+  version_id: string
+  version: string
+  origin: 'platform' | 'custom'
+  status: 'draft' | 'published' | 'archived'
+  current: boolean
+  note: string
+  created_at: string
+  created_by: string | null
+  published_at: string | null
+}
+
+export interface SkillDetail extends Skill {
+  versions: SkillVersionSummary[]
+}
+
+export interface SkillVersion extends SkillVersionSummary {
+  description: string
+  text: string
+  problems: string[]
+  diff: string[]
+}
+
 export interface BackupStatus {
   configured: boolean
   healthy: boolean
@@ -587,6 +622,7 @@ function detailLines(details: Record<string, unknown>): string[] {
   }
   const labels: Record<string, string> = {
     criterion: '項目',
+    problems: '問題',
     formula: '公式',
     reason: '原因',
     value: '值',

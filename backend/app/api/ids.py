@@ -22,6 +22,7 @@ from app.models import (
     Report,
     ResponseValue,
     SignalAnalysis,
+    SkillVersion,
     User,
 )
 
@@ -42,6 +43,7 @@ _PREFIXES = {
     Report: "RPT",
     AgentTask: "AGT",
     AgentAction: "ACT",
+    SkillVersion: "SKV",
 }
 
 

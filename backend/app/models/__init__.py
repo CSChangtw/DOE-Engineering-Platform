@@ -11,6 +11,7 @@ from app.models.optimization import Optimization
 from app.models.project import Project
 from app.models.report import Report, ReportFile
 from app.models.signal import SignalAnalysis
+from app.models.skill import Skill, SkillVersion
 from app.models.user import AuditLog, AuthToken, ProjectMember, User
 
 __all__ = [
@@ -38,6 +39,8 @@ __all__ = [
     "ReportFile",
     "ResponseValue",
     "SignalAnalysis",
+    "Skill",
+    "SkillVersion",
     "Specimen",
     "User",
 ]

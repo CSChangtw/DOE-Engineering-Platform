@@ -82,3 +82,8 @@ tr.indent td:first-child { padding-left: 26px; }
 .proposal { background: #fff; border: 1px solid var(--accent); border-radius: 10px; padding: 12px 16px; margin: 14px 0; overflow-wrap: anywhere; }
 .proposal p { margin: 6px 0; }
 .proposal pre { font-size: 13px; max-height: 320px; }
+
+textarea.code { font-family: ui-monospace, monospace; font-size: 14px; }
+.diff { font-size: 13px; max-height: 360px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.diff .added { background: #e2f4e6; }
+.diff .removed { background: #fbe6e6; }

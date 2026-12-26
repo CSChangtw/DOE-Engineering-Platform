@@ -2,6 +2,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
+from app.agents import skills
 from app.agents.master_agent import recover_interrupted
 from app.api.errors import install_error_handlers
 from app.api.routes import router
@@ -12,6 +13,7 @@ from app.schemas.error import ErrorResponse
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     init_db()
+    skills.register(engine)
     recover_interrupted(engine)
     yield
 

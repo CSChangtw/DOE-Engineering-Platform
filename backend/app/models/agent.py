@@ -17,6 +17,8 @@ class AgentTask(CreatedBy, Base):
     title: Mapped[str] = mapped_column(String(200))
     status: Mapped[str] = mapped_column(String(20))  # running, idle or failed
     error: Mapped[str | None] = mapped_column(Text)
+    # Skill versions in use, by name; fixed when the conversation starts.
+    skills: Mapped[dict[str, int] | None] = mapped_column(JSON(none_as_null=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now, onupdate=utc_now

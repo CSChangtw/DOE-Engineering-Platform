@@ -15,6 +15,7 @@ from app.api import (
     reports,
     responses,
     signal,
+    skills,
     system,
     users,
 )
@@ -37,6 +38,7 @@ router.include_router(optimization.router)
 router.include_router(confirmations.router)
 router.include_router(reports.router)
 router.include_router(agent.router)
+router.include_router(skills.router)
 router.include_router(system.router)
 
 

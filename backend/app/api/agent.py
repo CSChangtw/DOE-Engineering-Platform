@@ -6,7 +6,7 @@ from typing import Any
 from fastapi import APIRouter
 from sqlalchemy import select
 
-from app.agents import master_agent
+from app.agents import master_agent, skills
 from app.api.deps import Limit, Offset, SessionDep
 from app.api.ids import get_by_public_id, parse_public_id, public_id
 from app.db.base import as_utc
@@ -96,7 +96,9 @@ def create_task(body: AgentTaskCreate, session: SessionDep) -> AgentTaskRead:
     master_agent.check_available(session)
     title = " ".join(body.message.split())
     title = title if len(title) <= 60 else title[:59] + "…"
-    task = AgentTask(project_id=project.id, title=title, status="running")
+    task = AgentTask(
+        project_id=project.id, title=title, status="running", skills=skills.in_use(session)
+    )
     session.add(task)
     session.flush()
     master_agent.add_message(session, task, "user", body.message)

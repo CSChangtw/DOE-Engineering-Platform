@@ -95,3 +95,15 @@ export function parseNumber(text: string): number | null {
   const trimmed = text.trim()
   return trimmed === '' ? null : Number(trimmed)
 }
+
+export const SKILL_CATEGORIES: Record<string, string> = {
+  planning: '規劃',
+  'doe-design': '設計方法',
+  analysis: '統計分析',
+  validation: '模型驗證',
+  optimization: '最佳化',
+  domain: '工程材料',
+  report: '報告',
+}
+
+export const ORIGINS = { platform: '平台', custom: '自訂' }
