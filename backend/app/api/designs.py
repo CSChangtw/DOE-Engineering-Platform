@@ -4,6 +4,7 @@ from fastapi import APIRouter, Query, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import select
 
+from app.api.access import read_only
 from app.api.deps import Limit, Offset, SessionDep
 from app.api.ids import get_by_public_id, public_id
 from app.db.base import as_utc
@@ -48,6 +49,7 @@ def _summary_fields(design: Design) -> dict[str, Any]:
         "random_seed": design.details["random_seed"],
         "engine_version": design.engine_version,
         "created_at": as_utc(design.created_at),
+        "created_by": design.author,
     }
 
 
@@ -55,9 +57,10 @@ def _stored_runs(design: Design) -> list[dict[str, Any]]:
     return [{field: getattr(run, field) for field in _RUN_FIELDS} for run in design.runs]
 
 
-def _design_read(design: Design) -> DesignRead:
+def _design_read(design: Design, session: SessionDep) -> DesignRead:
     return DesignRead(
         **_summary_fields(design),
+        role=session.info["project_role"],
         factors=design.factors,
         options=design.options,
         details=design.details,
@@ -104,6 +107,7 @@ def _generate(body: DesignCreate, session: SessionDep) -> tuple[Project, Generat
 
 
 @router.post("/preview")
+@read_only
 def preview_design(body: DesignCreate, session: SessionDep) -> DesignPreview:
     """Generate without saving. Posting the same body plus `random_seed` saves this design."""
     _, generated = _generate(body, session)
@@ -133,7 +137,7 @@ def create_design(body: DesignCreate, session: SessionDep) -> DesignRead:
     )
     session.add(design)
     session.commit()
-    return _design_read(design)
+    return _design_read(design, session)
 
 
 @router.get("")
@@ -148,10 +152,11 @@ def list_designs(
 
 @router.get("/{design_id}")
 def get_design(design_id: str, session: SessionDep) -> DesignRead:
-    return _design_read(get_by_public_id(session, Design, design_id))
+    return _design_read(get_by_public_id(session, Design, design_id), session)
 
 
 @router.post("/{design_id}/validate")
+@read_only
 def validate_design(design_id: str, session: SessionDep) -> DesignValidation:
     """Regenerate the design from its recorded inputs and compare it with the stored runs."""
     design = get_by_public_id(session, Design, design_id)
@@ -204,6 +209,7 @@ def download_worksheet(
     "/{design_id}/worksheet/read",
     openapi_extra={"requestBody": {"required": True, "content": {_XLSX: {}}}},
 )
+@read_only
 async def read_uploaded_worksheet(
     design_id: str, request: Request, session: SessionDep
 ) -> WorksheetData:

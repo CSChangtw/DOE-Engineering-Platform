@@ -1,10 +1,42 @@
 export type Setting = number | string
 
+export type ProjectRole = 'owner' | 'editor' | 'viewer'
+
+export interface User {
+  user_id: string
+  username: string
+  display_name: string
+  role: 'admin' | 'member'
+  active: boolean
+  must_change_password: boolean
+}
+
+export interface Member {
+  user_id: string
+  username: string
+  display_name: string
+  role: ProjectRole
+  active: boolean
+}
+
+export interface AuditEntry {
+  created_at: string
+  user: string | null
+  operation: string
+  object_type: string | null
+  first: string | null
+  last: string | null
+  count: number
+  details: Record<string, unknown>
+}
+
 export interface Project {
   project_id: string
   name: string
   description: string | null
   domain: string
+  role: ProjectRole
+  created_by: string | null
 }
 
 export interface FactorSpec {
@@ -54,9 +86,11 @@ export interface DesignSummary {
   design_size: number
   random_seed: number | null
   created_at: string
+  created_by: string | null
 }
 
 export interface Design extends DesignSummary, DesignPreview {
+  role: ProjectRole
   factors: FactorSpec[]
   engine_version: string
 }
@@ -83,6 +117,7 @@ export interface Measurement extends DataRow {
   version: number
   correction_reason: string | null
   created_at: string
+  created_by: string | null
 }
 
 export interface AnalysisSummary {
@@ -91,6 +126,7 @@ export interface AnalysisSummary {
   response: string
   age_days: number
   created_at: string
+  created_by: string | null
 }
 
 export interface AnovaRow {
@@ -236,6 +272,7 @@ export interface OptimizationSummary {
   optimization_id: string
   design_id: string
   created_at: string
+  created_by: string | null
   criteria: string[]
   desirability: number
 }
@@ -261,6 +298,7 @@ export interface ConfirmationSummary {
   optimization_id: string
   design_id: string
   created_at: string
+  created_by: string | null
   settings: Record<string, Setting>
   planned_batches: number
   status: ConfirmationStatus
@@ -289,6 +327,7 @@ export interface ConfirmationValue {
   correction_reason: string | null
   superseded: boolean
   created_at: string
+  created_by: string | null
 }
 
 export interface Confirmation extends ConfirmationSummary {
@@ -309,6 +348,7 @@ export class ApiError extends Error {
   constructor(
     message: string,
     readonly lines: string[] = [],
+    readonly status?: number,
   ) {
     super(message)
   }
@@ -337,6 +377,11 @@ function detailLines(details: Record<string, unknown>): string[] {
     factors: '因子',
     batch: '拌次',
     specimen: '試體',
+    role: '您的角色',
+    required_role: '需要的角色',
+    username: '帳號',
+    id: '編號',
+    retry_after_seconds: '等待秒數',
     factor: '因子',
     count: '筆數',
     axial_low: '軸點下限',
@@ -358,7 +403,9 @@ function detailLines(details: Record<string, unknown>): string[] {
     available_ages: '可用齡期',
   }
   const show = (value: unknown) =>
-    typeof value === 'number' ? String(Number(value.toPrecision(6))) : String(value)
+    typeof value === 'number'
+      ? String(Number(value.toPrecision(6)))
+      : (({ owner: '負責人', editor: '編輯者', viewer: '檢視者' })[String(value)] ?? String(value))
   for (const [key, value] of Object.entries(rest)) {
     if (value === null) continue
     lines.push(`${labels[key] ?? key}：${Array.isArray(value) ? value.map(show).join('、') : typeof value === 'object' ? JSON.stringify(value) : show(value)}`)
@@ -366,28 +413,42 @@ function detailLines(details: Record<string, unknown>): string[] {
   return lines
 }
 
+let signedOut: (() => void) | undefined
+
+/** Call `listener` when the server no longer accepts the session. Returns a cleanup function. */
+export function onSignedOut(listener: () => void) {
+  signedOut = listener
+  return () => {
+    signedOut = undefined
+  }
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response
   try {
-    response = await fetch(`/api/v1/${path}`, init)
+    // The header proves to the server that the request comes from this page; see backend deps.py.
+    const headers = { ...init?.headers, 'x-requested-with': 'doe-web' }
+    response = await fetch(`/api/v1/${path}`, { ...init, headers })
   } catch {
     throw new ApiError('無法連線到伺服器，請確認後端已啟動。')
   }
   if (response.status === 204) return undefined as T
   const body = await response.json().catch(() => null)
   if (response.ok && body !== null) return body as T
-  if (body?.error) throw new ApiError(body.error.message, detailLines(body.error.details))
+  if (body?.error) {
+    if (response.status === 401 && path !== 'auth/session') signedOut?.()
+    throw new ApiError(body.error.message, detailLines(body.error.details), response.status)
+  }
   throw new ApiError(`伺服器沒有正常回應（${response.status}），請確認後端已啟動。`)
 }
 
 export const get = <T>(path: string) => request<T>(path)
 export const remove = (path: string) => request<void>(path, { method: 'DELETE' })
-export const post = <T>(path: string, body: unknown) =>
-  request<T>(path, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(body),
-  })
+const send = <T>(method: string, path: string, body: unknown) =>
+  request<T>(path, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+export const post = <T>(path: string, body: unknown) => send<T>('POST', path, body)
+export const put = <T>(path: string, body: unknown) => send<T>('PUT', path, body)
+export const patch = <T>(path: string, body: unknown) => send<T>('PATCH', path, body)
 export const upload = <T>(path: string, file: File) =>
   request<T>(path, { method: 'POST', body: file })
 

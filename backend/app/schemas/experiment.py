@@ -77,3 +77,4 @@ class ResponseRead(BaseModel):
     version: int
     correction_reason: str | None
     created_at: dt.datetime
+    created_by: str | None

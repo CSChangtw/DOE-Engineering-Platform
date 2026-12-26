@@ -14,7 +14,13 @@ from app.doe_engine.errors import DOEError
 
 logger = logging.getLogger(__name__)
 
-_STATUS = {"DOE_NOT_FOUND": 404, "DOE_CONFLICT": 409}
+_STATUS = {
+    "DOE_AUTH_REQUIRED": 401,
+    "DOE_PERMISSION_DENIED": 403,
+    "DOE_NOT_FOUND": 404,
+    "DOE_CONFLICT": 409,
+    "DOE_RATE_LIMITED": 429,
+}
 
 
 def _response(
@@ -32,7 +38,14 @@ def _response(
 def install_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(DOEError)
     def doe_error(_: Request, exc: DOEError):
-        return _response(_STATUS.get(exc.code, 422), exc.code, exc.message, exc.details)
+        headers = {}
+        if exc.code == "DOE_AUTH_REQUIRED":
+            headers["WWW-Authenticate"] = "Bearer"
+        if exc.code == "DOE_RATE_LIMITED":
+            headers["Retry-After"] = str(exc.details["retry_after_seconds"])
+        return _response(
+            _STATUS.get(exc.code, 422), exc.code, exc.message, exc.details, headers or None
+        )
 
     @app.exception_handler(RequestValidationError)
     def invalid_request(_: Request, exc: RequestValidationError):

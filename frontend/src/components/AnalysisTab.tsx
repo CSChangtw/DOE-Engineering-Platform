@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { get, getAll, post, type Analysis, type AnalysisSummary, type Design, type Mix } from '../api'
-import { age, date } from '../format'
+import { age, by, date } from '../format'
 import { go, useAction, useLoad } from '../hooks'
 import { latestOnly, type Dataset } from '../measurements'
 import { Card, ErrorBox, Field, Loading } from './ui'
@@ -34,7 +34,7 @@ export function AnalysisTab({ design, datasets }: { design: Design; datasets: Da
   const choices = dataset ? dataset.rows.filter(latestOnly(dataset)) : []
   return (
     <>
-      <Card title="執行分析" note="以拌次平均值為分析單位，同拌次的試體不算獨立重複。">
+      {design.role !== 'viewer' && <Card title="執行分析" note="以拌次平均值為分析單位，同拌次的試體不算獨立重複。">
         {!dataset ? (
           <p>
             還沒有試驗數據。<a href={`#/designs/${id}/data`}>前往輸入數據</a>
@@ -141,7 +141,7 @@ export function AnalysisTab({ design, datasets }: { design: Design; datasets: Da
             <ErrorBox error={action.error} />
           </form>
         )}
-      </Card>
+      </Card>}
       <Card title="分析紀錄">
         {!past.data ? (
           <Loading error={past.error} />
@@ -155,7 +155,7 @@ export function AnalysisTab({ design, datasets }: { design: Design; datasets: Da
                   <a href={`#/analysis/${item.analysis_id}`}>
                     {item.response}（{age(item.age_days)}）
                   </a>
-                  <small>{date(item.created_at)}</small>
+                  <small>{date(item.created_at)}{by(item.created_by)}</small>
                 </div>
                 <small>{item.analysis_id}</small>
               </li>

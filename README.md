@@ -31,7 +31,9 @@ uvicorn app.main:app --reload
 ```
 API 文件： http://127.0.0.1:8000/docs （用法見 `documentation/API.md` 與 `documentation/ANALYSIS.md`）
 
-> API 目前沒有登入與權限控管，請勿開放到公開網路。
+第一次使用請建立管理員：`python -m app.cli create-admin`。角色與安全注意事項見 `documentation/ACCESS.md`。
+
+> 預設以 HTTP 執行，只適合信任的內部網路；對外開放前請先設定 HTTPS。
 
 使用 PostgreSQL：`pip install -e ".[postgres]"`，並設定 `DATABASE_URL=postgresql+psycopg://使用者:密碼@主機/資料庫`。
 
@@ -52,6 +54,8 @@ pytest
 ## Docker
 ```bash
 docker compose up --build
+# 第一次使用，另開一個終端機建立管理員：
+docker compose exec backend python -m app.cli create-admin
 ```
 
 ## 建議 GitHub 分支策略

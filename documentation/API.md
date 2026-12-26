@@ -1,6 +1,6 @@
 # API：專案、因子與設計
 
-基底路徑為 `/api/v1`，互動文件在 `/docs`。**目前沒有登入與權限控管，請勿開放到公開網路。**
+基底路徑為 `/api/v1`，互動文件在 `/docs`。除 `/health`、`/capabilities`、`/doe/methods` 與登入外，都須帶登入權杖，取得方式與角色見 [ACCESS.md](ACCESS.md)。下列範例省略了 `-H "Authorization: Bearer $TOKEN"`。
 
 | Method | 路徑 | 功能 |
 |---|---|---|
@@ -45,12 +45,14 @@ curl -X POST $B/designs/DSN-0001/validate
 
 | 代碼 | HTTP | 說明 |
 |---|---|---|
-| `DOE_NOT_FOUND` | 404 | 找不到資料或路徑 |
+| `DOE_AUTH_REQUIRED` | 401 | 未登入，或登入已失效 |
+| `DOE_RATE_LIMITED` | 429 | 登入失敗次數過多，見 `Retry-After` |
+| `DOE_NOT_FOUND` | 404 | 找不到資料或路徑，或不是該專案的成員 |
 | `DOE_CONFLICT` | 409 | 與既有資料衝突，例如同名因子或重複的試體數據 |
 | `DOE_INTERNAL_ERROR` | 500 | 未預期的錯誤，可用 `request_id` 對照伺服器紀錄 |
 
-其餘 DOE 錯誤為 422。
+SRS 的 `DOE_PERMISSION_DENIED` 為 403，其餘 DOE 錯誤為 422。
 
 ## 尚未實作的 SRS 項目
 
-認證與 RBAC、`Idempotency-Key`、稽核紀錄、`/doe/recommend`，以及因子的修改。
+OAuth 2.0／OIDC、登入以外的流量限制、`Idempotency-Key`、`/doe/recommend`，以及因子的修改。

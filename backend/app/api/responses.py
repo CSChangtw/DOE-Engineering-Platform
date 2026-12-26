@@ -34,6 +34,7 @@ def _read(row: ResponseContext) -> ResponseRead:
         version=row.response.version,
         correction_reason=row.response.correction_reason,
         created_at=as_utc(row.response.created_at),
+        created_by=row.response.author,
     )
 
 

@@ -1,5 +1,5 @@
 import type { ConfirmationSummary } from '../api'
-import { CONFIRMATION_STATUS, date, num } from '../format'
+import { by, CONFIRMATION_STATUS, date, num } from '../format'
 import { Card } from './ui'
 
 export function ConfirmationList({ items }: { items: ConfirmationSummary[] }) {
@@ -17,7 +17,7 @@ export function ConfirmationList({ items }: { items: ConfirmationSummary[] }) {
                     .map(([name, value]) => `${name} ${typeof value === 'number' ? num(value) : value}`)
                     .join('、')}
                 </a>
-                <small>{date(item.created_at)}</small>
+                <small>{date(item.created_at)}{by(item.created_by)}</small>
               </div>
               <small>{CONFIRMATION_STATUS[item.status]}</small>
             </li>

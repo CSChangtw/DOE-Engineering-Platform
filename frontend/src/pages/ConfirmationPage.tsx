@@ -11,7 +11,7 @@ import {
 import { CorrectionForm } from '../components/CorrectionForm'
 import { MixGrid } from '../components/MixGrid'
 import { Card, ErrorBox, Field, Loading, Tile, Warnings } from '../components/ui'
-import { CONFIRMATION_STATUS, date, GOALS, interval, num, parseNumber, withUnit } from '../format'
+import { by, CONFIRMATION_STATUS, date, GOALS, interval, num, parseNumber, withUnit } from '../format'
 import { useAction, useLoad } from '../hooks'
 
 const title = (check: CriterionCheck) => (check.unit ? `${check.name}（${check.unit}）` : check.name)
@@ -212,8 +212,13 @@ function EntryCard(props: { confirmation: Confirmation; labels: Map<string, stri
   )
 }
 
-function HistoryCard(props: { confirmation: Confirmation; labels: Map<string, string>; reload: () => Promise<void> }) {
-  const { confirmation, labels, reload } = props
+function HistoryCard(props: {
+  confirmation: Confirmation
+  labels: Map<string, string>
+  canEdit: boolean
+  reload: () => Promise<void>
+}) {
+  const { confirmation, labels, canEdit, reload } = props
   const [correcting, setCorrecting] = useState<ConfirmationValue>()
   const replaced = confirmation.mixes.filter((mix) => mix.superseded || mix.correction_reason)
   if (confirmation.values.length === 0 && replaced.length === 0) return null
@@ -240,6 +245,7 @@ function HistoryCard(props: { confirmation: Confirmation; labels: Map<string, st
               <th>試體</th>
               <th className="number">實測值</th>
               <th>紀錄時間</th>
+              <th>填寫人</th>
               <th>狀態</th>
             </tr>
           </thead>
@@ -251,14 +257,15 @@ function HistoryCard(props: { confirmation: Confirmation; labels: Map<string, st
                 <td>{row.specimen}</td>
                 <td className="number">{row.value}</td>
                 <td>{date(row.created_at)}</td>
+                <td>{row.created_by ?? '—'}</td>
                 <td>
-                  {row.superseded ? (
-                    '已被更正'
-                  ) : (
-                    <button className="small" onClick={() => setCorrecting(row)}>
-                      更正
-                    </button>
-                  )}
+                  {row.superseded
+                    ? '已被更正'
+                    : canEdit && (
+                        <button className="small" onClick={() => setCorrecting(row)}>
+                          更正
+                        </button>
+                      )}
                   {row.correction_reason && ` 更正原因：${row.correction_reason}`}
                 </td>
               </tr>
@@ -293,6 +300,7 @@ export function ConfirmationPage({ id }: { id: string }) {
   if (!loaded.data) return <Loading error={loaded.error} />
   const { confirmation, design } = loaded.data
   const { settings, checks } = confirmation
+  const canEdit = design.role !== 'viewer'
   const labels = new Map(
     checks.flatMap((check) => (check.analysis_id ? [[check.analysis_id, title(check)] as const] : [])),
   )
@@ -314,6 +322,7 @@ export function ConfirmationPage({ id }: { id: string }) {
       <p className="note">
         {CONFIRMATION_STATUS[confirmation.status]}；預定 {confirmation.planned_batches} 個獨立拌次；建立於{' '}
         {date(confirmation.created_at)}
+        {by(confirmation.created_by)}
       </p>
       <div className="tiles">
         {Object.entries(settings).map(([name, value]) => (
@@ -348,6 +357,7 @@ export function ConfirmationPage({ id }: { id: string }) {
         <Card title="實際配比" note="秤料後的實際值與預定不同時請登錄；空白表示與淺色數字相同。">
           <MixGrid
             factors={design.factors}
+            readOnly={!canEdit}
             targets={[...batches].map((batch) => ({
               key: batch,
               label: batch,
@@ -364,8 +374,8 @@ export function ConfirmationPage({ id }: { id: string }) {
           />
         </Card>
       )}
-      <EntryCard confirmation={confirmation} labels={labels} reload={loaded.reload} />
-      <HistoryCard confirmation={confirmation} labels={labels} reload={loaded.reload} />
+      {canEdit && <EntryCard confirmation={confirmation} labels={labels} reload={loaded.reload} />}
+      <HistoryCard canEdit={canEdit} confirmation={confirmation} labels={labels} reload={loaded.reload} />
     </>
   )
 }

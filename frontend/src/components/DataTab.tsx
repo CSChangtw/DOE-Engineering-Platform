@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ApiError, post, upload, type DataRow, type Design, type Measurement } from '../api'
+import { useUser } from '../auth'
 import { age, date, num, parseNumber, withUnit } from '../format'
 import { useAction } from '../hooks'
 import { latestOnly, type Dataset } from '../measurements'
@@ -24,9 +25,12 @@ interface Draft {
 const EMPTY: Draft = { response: '', unit: '', age: '28', entries: [] }
 const EDIT_LIMIT = 300
 
-function readDraft(key: string): Draft {
+function readDraft(key: string, oldKey: string): Draft {
   try {
-    return { ...EMPTY, ...JSON.parse(localStorage.getItem(key) ?? '{}') }
+    // Drafts made before accounts existed had no user in the key.
+    const saved = localStorage.getItem(key) ?? localStorage.getItem(oldKey) ?? '{}'
+    localStorage.removeItem(oldKey)
+    return { ...EMPTY, ...JSON.parse(saved) }
   } catch {
     return EMPTY
   }
@@ -34,8 +38,9 @@ function readDraft(key: string): Draft {
 
 /** The draft survives reloads and lost connections until it is imported or cleared. */
 function useDraft(designId: string) {
-  const key = `doe-draft-${designId}`
-  const [draft, setDraft] = useState(() => readDraft(key))
+  // Per user, so that people sharing a computer do not see each other's drafts.
+  const key = `doe-draft-${useUser().user_id}-${designId}`
+  const [draft, setDraft] = useState(() => readDraft(key, `doe-draft-${designId}`))
   useEffect(() => {
     try {
       if (draft === EMPTY) localStorage.removeItem(key)
@@ -279,7 +284,7 @@ function DatasetCard(props: { design: Design; dataset: Dataset; reload: () => Pr
         />
       )}
       <details>
-        <summary>查看與更正數據</summary>
+        <summary>{design.role === 'viewer' ? '查看數據' : '查看與更正數據'}</summary>
         <div className="scroll">
           <table>
             <thead>
@@ -289,6 +294,7 @@ function DatasetCard(props: { design: Design; dataset: Dataset; reload: () => Pr
                 <th>試體</th>
                 <th className="number">實測值</th>
                 <th>紀錄時間</th>
+                <th>填寫人</th>
                 <th>狀態</th>
               </tr>
             </thead>
@@ -300,14 +306,15 @@ function DatasetCard(props: { design: Design; dataset: Dataset; reload: () => Pr
                   <td>{row.specimen}</td>
                   <td className="number">{row.value}</td>
                   <td>{date(row.created_at)}</td>
+                  <td>{row.created_by ?? '—'}</td>
                   <td>
-                    {latest(row) ? (
-                      <button className="small" onClick={() => setCorrecting(row)}>
-                        更正
-                      </button>
-                    ) : (
-                      '已被更正'
-                    )}
+                    {!latest(row)
+                      ? '已被更正'
+                      : design.role !== 'viewer' && (
+                          <button className="small" onClick={() => setCorrecting(row)}>
+                            更正
+                          </button>
+                        )}
                     {row.correction_reason && ` 更正原因：${row.correction_reason}`}
                   </td>
                 </tr>
@@ -324,7 +331,7 @@ function DatasetCard(props: { design: Design; dataset: Dataset; reload: () => Pr
 export function DataTab(props: { design: Design; datasets: Dataset[]; reload: () => Promise<void> }) {
   return (
     <>
-      <EntryCard design={props.design} reload={props.reload} />
+      {props.design.role !== 'viewer' && <EntryCard design={props.design} reload={props.reload} />}
       <DesignMixCard design={props.design} datasets={props.datasets} />
       {props.datasets.map((dataset) => (
         <DatasetCard key={dataset.key} {...props} dataset={dataset} />

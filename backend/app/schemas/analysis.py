@@ -45,6 +45,7 @@ class AnalysisSummary(BaseModel):
     response: str
     age_days: float
     created_at: datetime
+    created_by: str | None
 
 
 class AnalysisRead(AnalysisSummary):

@@ -5,7 +5,7 @@ import { DataTab } from '../components/DataTab'
 import { OptimizeTab } from '../components/OptimizeTab'
 import { RunTable } from '../components/RunTable'
 import { Card, Loading, Tabs, Warnings } from '../components/ui'
-import { date, METHOD_NAMES } from '../format'
+import { by, date, METHOD_NAMES } from '../format'
 import { useLoad } from '../hooks'
 import { group, loadMeasurements } from '../measurements'
 
@@ -24,6 +24,7 @@ export function DesignPage({ id, tab }: { id: string; tab: string }) {
       <h1>{METHOD_NAMES[data.method_id]}</h1>
       <p className="note">
         {data.design_size} 次試驗；建立於 {date(data.created_at)}
+        {by(data.created_by)}
         {data.random_seed !== null && `；亂數種子 ${data.random_seed}`}
       </p>
       <Tabs

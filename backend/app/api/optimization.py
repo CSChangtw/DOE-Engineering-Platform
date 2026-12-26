@@ -3,6 +3,7 @@ from typing import Any
 from fastapi import APIRouter
 from sqlalchemy import select
 
+from app.api.access import read_only
 from app.api.deps import Limit, Offset, SessionDep
 from app.api.ids import get_by_public_id, public_id
 from app.db.base import as_utc
@@ -30,6 +31,7 @@ def _summary_fields(row: Optimization) -> dict[str, Any]:
         "optimization_id": public_id(Optimization, row.id),
         "design_id": public_id(Design, row.design_id),
         "created_at": as_utc(row.created_at),
+        "created_by": row.author,
         "criteria": [item["name"] for item in solution["criteria"]],
         "desirability": solution["desirability"],
     }
@@ -136,6 +138,7 @@ def get_optimization(optimization_id: str, session: SessionDep) -> OptimizationR
 
 
 @router.post("/{optimization_id}/evaluate")
+@read_only
 def evaluate_settings(
     optimization_id: str, body: EvaluateRequest, session: SessionDep
 ) -> Solution:

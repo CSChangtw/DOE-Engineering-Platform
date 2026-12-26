@@ -15,6 +15,7 @@ export interface MixTarget {
 export function MixGrid(props: {
   factors: FactorSpec[]
   targets: MixTarget[]
+  readOnly?: boolean
   onSave: (rows: { target: MixTarget; actual: Record<string, number> }[], reason: string | null) => Promise<void>
 }) {
   const names = props.factors.filter((factor) => factor.type !== 'categorical').map((factor) => factor.name)
@@ -64,6 +65,7 @@ export function MixGrid(props: {
                 {names.map((name) => (
                   <td key={name}>
                     <input
+                      disabled={props.readOnly}
                       inputMode="decimal"
                       aria-label={`${target.label} ${name}`}
                       placeholder={num(target.current?.[name] ?? Number(target.planned[name]), 6)}
@@ -93,11 +95,13 @@ export function MixGrid(props: {
           </Field>
         </div>
       )}
-      <div className="actions">
-        <button className="primary" disabled={action.busy || changed.length === 0}>
-          保存 {changed.length} 個拌次的實際配比
-        </button>
-      </div>
+      {!props.readOnly && (
+        <div className="actions">
+          <button className="primary" disabled={action.busy || changed.length === 0}>
+            保存 {changed.length} 個拌次的實際配比
+          </button>
+        </div>
+      )}
       <ErrorBox error={action.error} />
     </form>
   )

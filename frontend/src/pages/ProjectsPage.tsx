@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { getAll, post, type Project } from '../api'
 import { Card, ErrorBox, Field, Loading } from '../components/ui'
+import { ROLES } from '../format'
 import { go, useAction, useLoad } from '../hooks'
 
 export function ProjectsPage() {
@@ -45,7 +46,7 @@ export function ProjectsPage() {
         {!projects.data ? (
           <Loading error={projects.error} />
         ) : projects.data.length === 0 ? (
-          <p className="note">還沒有專案。</p>
+          <p className="note">還沒有專案。可以建立新專案，或請專案負責人把您加入。</p>
         ) : (
           <ul className="list">
             {[...projects.data].reverse().map((project) => (
@@ -54,7 +55,9 @@ export function ProjectsPage() {
                   <a href={`#/projects/${project.project_id}`}>{project.name}</a>
                   {project.description && <small>{project.description}</small>}
                 </div>
-                <small>{project.project_id}</small>
+                <small>
+                  {ROLES[project.role]}　{project.project_id}
+                </small>
               </li>
             ))}
           </ul>

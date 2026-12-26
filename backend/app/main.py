@@ -24,7 +24,7 @@ install_error_handlers(app)
 app.include_router(
     router,
     prefix="/api/v1",
-    responses={status: {"model": ErrorResponse} for status in (404, 409, 422)},
+    responses={status: {"model": ErrorResponse} for status in (401, 403, 404, 409, 422)},
 )
 
 

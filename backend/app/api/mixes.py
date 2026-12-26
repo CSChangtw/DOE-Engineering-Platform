@@ -94,6 +94,7 @@ def list_mixes(
             version=mix.version,
             correction_reason=mix.correction_reason,
             created_at=as_utc(mix.created_at),
+            created_by=mix.author,
         )
         for mix, batch, run in design_mixes(session, design)
         if include_superseded or mix.id in latest

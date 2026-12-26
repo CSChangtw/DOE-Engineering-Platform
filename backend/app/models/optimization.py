@@ -4,10 +4,10 @@ from typing import Any
 from sqlalchemy import JSON, DateTime, ForeignKey
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.db.base import Base, utc_now
+from app.db.base import Base, CreatedBy, utc_now
 
 
-class Optimization(Base):
+class Optimization(CreatedBy, Base):
     """A finished optimization. It is never updated."""
 
     __tablename__ = "optimization_results"

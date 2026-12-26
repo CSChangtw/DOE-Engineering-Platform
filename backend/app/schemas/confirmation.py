@@ -48,6 +48,7 @@ class ConfirmationMixRead(BaseModel):
     correction_reason: str | None
     superseded: bool
     created_at: datetime
+    created_by: str | None
 
 
 class ConfirmationValueRead(BaseModel):
@@ -60,6 +61,7 @@ class ConfirmationValueRead(BaseModel):
     correction_reason: str | None
     superseded: bool
     created_at: datetime
+    created_by: str | None
 
 
 class BatchCheck(BaseModel):
@@ -88,6 +90,7 @@ class ConfirmationSummary(BaseModel):
     optimization_id: str
     design_id: str
     created_at: datetime
+    created_by: str | None
     settings: dict[str, float | str]
     planned_batches: int
     status: Literal["pending", "confirmed", "not_confirmed"]

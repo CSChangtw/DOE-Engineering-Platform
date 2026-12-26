@@ -65,6 +65,7 @@ class OptimizationSummary(BaseModel):
     optimization_id: str = Field(examples=["OPT-0001"])
     design_id: str
     created_at: datetime
+    created_by: str | None
     criteria: list[str]
     desirability: float
 

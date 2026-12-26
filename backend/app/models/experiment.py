@@ -5,7 +5,7 @@ import datetime as dt
 from sqlalchemy import JSON, Date, DateTime, Float, ForeignKey, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.db.base import Base, append_only, utc_now
+from app.db.base import Base, CreatedBy, append_only, utc_now
 from app.models.design import DesignRun
 
 
@@ -45,7 +45,7 @@ class Specimen(Base):
     batch: Mapped[Batch] = relationship(back_populates="specimens")
 
 
-class ResponseValue(Base):
+class ResponseValue(CreatedBy, Base):
     """One measured value. Append-only: a correction is a new row with the next version."""
 
     __tablename__ = "responses"
@@ -63,7 +63,7 @@ class ResponseValue(Base):
     specimen: Mapped[Specimen] = relationship()
 
 
-class BatchMix(Base):
+class BatchMix(CreatedBy, Base):
     """Actual proportions of one batch. Append-only, like the measured values."""
 
     __tablename__ = "batch_mixes"

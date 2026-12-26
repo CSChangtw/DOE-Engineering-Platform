@@ -1,5 +1,6 @@
 from pydantic import BaseModel, Field
 
+from app.schemas.account import ProjectRole
 from app.schemas.base import RequestModel
 
 
@@ -14,3 +15,5 @@ class ProjectRead(BaseModel):
     name: str
     description: str | None
     domain: str
+    role: ProjectRole = Field(description="目前使用者在此專案的角色")
+    created_by: str | None

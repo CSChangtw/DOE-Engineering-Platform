@@ -3,6 +3,7 @@ from typing import Any
 from fastapi import APIRouter
 from sqlalchemy import select
 
+from app.api.access import read_only
 from app.api.deps import Limit, Offset, SessionDep
 from app.api.ids import get_by_public_id, public_id
 from app.db.base import as_utc
@@ -31,6 +32,7 @@ def _summary_fields(analysis: Analysis) -> dict[str, Any]:
         "response": analysis.response,
         "age_days": analysis.age_days,
         "created_at": as_utc(analysis.created_at),
+        "created_by": analysis.author,
     }
 
 
@@ -125,6 +127,7 @@ def get_analysis(analysis_id: str, session: SessionDep) -> AnalysisRead:
 
 
 @router.post("/{analysis_id}/surface")
+@read_only
 def get_surface(analysis_id: str, body: SurfaceRequest, session: SessionDep) -> SurfaceRead:
     """Model predictions over two continuous factors, for a contour plot."""
     analysis = get_by_public_id(session, Analysis, analysis_id)

@@ -3,6 +3,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
+from app.schemas.account import ProjectRole
 from app.schemas.base import RequestModel
 from app.schemas.factor import FactorCreate
 
@@ -40,9 +41,11 @@ class DesignSummary(BaseModel):
     random_seed: int | None
     engine_version: str
     created_at: datetime
+    created_by: str | None
 
 
 class DesignRead(DesignSummary):
+    role: ProjectRole = Field(description="目前使用者在此專案的角色")
     factors: list[dict[str, Any]]
     options: dict[str, Any]
     details: dict[str, Any]
