@@ -33,6 +33,13 @@ def mixed():
     return fit_model(factors, MIXED_Y, label(G, X))
 
 
+def polynomial():
+    a = [-1, -1, -0.5, -0.5, 0, 0, 0.5, 0.5, 1, 1, 0, -1]
+    b = [-1, 1] * 6
+    y = [12.1, 15.3, 18.9, 20.2, 19.8, 22.5, 18.1, 21.7, 21.9, 26.8, 20.4, 14.6]
+    return fit_model([FactorData("a", a), FactorData("b", b, categorical=True)], y, label(a, b), degree=3)
+
+
 def reference(case):
     path = Path(__file__).parent / "reference" / "reference.csv"
     with path.open() as file:
@@ -76,7 +83,7 @@ def flatten(result):
     return values
 
 
-@pytest.mark.parametrize(("case", "fit"), [("chem", chem), ("mixed", mixed)])
+@pytest.mark.parametrize(("case", "fit"), [("chem", chem), ("mixed", mixed), ("polynomial", polynomial)])
 def test_matches_r(case, fit):
     expected = reference(case)
     actual = flatten(fit())
@@ -93,14 +100,14 @@ def test_anova_sums_of_squares_add_up():
 
 
 def test_linear_model_without_interactions():
-    result = chem(quadratic=False, interactions=False)
+    result = chem(degree=1, interactions=False)
     assert result["terms"] == ["a", "b"]
     assert any("失適性顯著" in warning for warning in result["warnings"])
 
 
 def test_single_replicate_has_no_pure_error():
     x = [-1, 0, 1, 2]
-    result = fit_model([FactorData("x", x)], [1, 2.1, 2.9, 4.2], label(x), quadratic=False)
+    result = fit_model([FactorData("x", x)], [1, 2.1, 2.9, 4.2], label(x), degree=1)
     assert result["lack_of_fit"]["pure_error"] is None
     assert "純誤差" in result["lack_of_fit"]["note"]
 
@@ -113,7 +120,7 @@ def test_exact_fit_reports_no_tests():
 
 def test_identical_replicates_give_no_lack_of_fit_test():
     x = [-1, -1, 0, 0, 1, 1]
-    result = fit_model([FactorData("x", x)], [1, 1, 5, 5, 2, 2], label(x), quadratic=False)
+    result = fit_model([FactorData("x", x)], [1, 1, 5, 5, 2, 2], label(x), degree=1)
     assert result["lack_of_fit"]["lack_of_fit"]["p"] is None
     assert "完全相同" in result["lack_of_fit"]["note"]
 

@@ -8,6 +8,7 @@ import numpy as np
 from app.doe_engine.errors import DOEError
 from app.doe_engine.scheffe import scheffe_matrix
 from app.models import Analysis
+from app.statistics.regression import DEGREES
 
 GRID = 61
 
@@ -88,16 +89,18 @@ class FittedModel:
         if self.total is not None:
             points = np.column_stack([settings[name] for name in self.names])
             return scheffe_matrix(points.astype(float), self._type)
-        main, squares = [], []
+        main, powers = [], []
         for name in self.names:
             categorical = name not in self.coding
             columns = _basis(categorical, settings[name], self.levels.get(name, []))
             main.append(columns)
-            if self._type == "quadratic" and not categorical:
-                squares.append(columns[0] ** 2)
+            if not categorical:
+                powers.append(columns[0])
         columns = [column for group in main for column in group]
         columns += [a * b for i, j in self._pairs for a in main[i] for b in main[j]]
-        return np.column_stack(columns + squares)
+        for power in range(2, DEGREES[self._type] + 1):
+            columns += [column**power for column in powers]
+        return np.column_stack(columns)
 
     def predict(self, settings: dict[str, np.ndarray]) -> np.ndarray:
         return self._matrix(settings) @ self._estimates

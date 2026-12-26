@@ -14,4 +14,4 @@ def test_capabilities_lists_ten_methods():
     assert response.status_code == 200
     assert len(response.json()["design_methods"]) == 10
     assert response.json()["implementation_status"] == "partial"
-    assert response.json()["available_methods"] == ["D01", "D02", "D03", "D06", "D09", "D10"]
+    assert response.json()["available_methods"] == [f"D{i:02d}" for i in range(1, 11)]

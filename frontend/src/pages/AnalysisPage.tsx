@@ -1,6 +1,7 @@
 import { get, type Analysis, type AnovaRow, type Design, type TestResult } from '../api'
 import { DiagnosticCharts, EffectsChart } from '../components/AnalysisCharts'
 import { SurfaceCard } from '../components/SurfaceCard'
+import { PathCard, StationaryCard } from '../components/SurfaceReading'
 import { Card, Loading, Tile, Warnings } from '../components/ui'
 import { age, by, date, MODELS, num, pValue } from '../format'
 import { useLoad } from '../hooks'
@@ -191,6 +192,8 @@ export function AnalysisPage({ id }: { id: string }) {
       </Card>
       {!analysis.result.mixture && <EffectsChart analysis={analysis} />}
       {coded.length >= 2 && <SurfaceCard analysis={analysis} design={design} />}
+      <StationaryCard analysis={analysis} design={design} />
+      <PathCard analysis={analysis} design={design} />
       <Card
         title="迴歸係數"
         note={

@@ -148,3 +148,19 @@ best <- sapply(c("A", "B", "C"), function(f) which.max(tapply(l9$sn, l9[[f]], me
 emit("l9", paste0("best", 1:3), best)
 emit("l9", "predicted", predict(fit, data.frame(A = factor(best[1], levels = 1:3),
   B = factor(best[2], levels = 1:3), C = factor(best[3], levels = 1:3))))
+
+# Canonical analysis of ChemReact, block columns averaged out.
+fit <- lm(y ~ block + a + b + a:b + I(a^2) + I(b^2), chem)
+cf <- coef(fit)
+B <- matrix(c(cf["I(a^2)"], cf["a:b"] / 2, cf["a:b"] / 2, cf["I(b^2)"]), 2)
+xs <- solve(-2 * B, cf[c("a", "b")])
+emit("canonical", c("a", "b", "predicted"), c(xs, cf[1] + sum(xs * cf[c("a", "b")]) / 2))
+emit("canonical", c("eigen1", "eigen2"), sort(eigen(B)$values))
+
+# Made-up cubic in one factor, with a two-level categorical factor and their interaction.
+cubic1 <- data.frame(
+  a = c(-1, -1, -.5, -.5, 0, 0, .5, .5, 1, 1, 0, -1), b = c(-1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1),
+  y = c(12.1, 15.3, 18.9, 20.2, 19.8, 22.5, 18.1, 21.7, 21.9, 26.8, 20.4, 14.6))
+cubic1$cell <- factor(paste(cubic1$a, cubic1$b))
+cubic1$b <- factor(cubic1$b)
+report("polynomial", cubic1, y ~ a + b + a:b + I(a^2) + I(a^3))

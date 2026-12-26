@@ -5,7 +5,11 @@ from app.doe_engine.errors import DOEError
 from app.doe_engine.fractional_factorial import FractionalFactorialEngine
 from app.doe_engine.full_factorial import FullFactorialEngine
 from app.doe_engine.mixture import MixtureEngine
+from app.doe_engine.optimal import PolynomialRegressionEngine
+from app.doe_engine.orthogonal_regression import OrthogonalRegressionEngine
+from app.doe_engine.response_surface import ResponseSurfaceEngine
 from app.doe_engine.taguchi import TaguchiEngine
+from app.doe_engine.uniform import UniformEngine
 
 METHODS = {
     "D01": "full_factorial",
@@ -26,7 +30,11 @@ ENGINES: dict[str, DesignEngine] = {
         FullFactorialEngine(),
         FractionalFactorialEngine(),
         TaguchiEngine(),
+        OrthogonalRegressionEngine(),
+        PolynomialRegressionEngine(),
         MixtureEngine(),
+        UniformEngine(),
+        ResponseSurfaceEngine(),
         BoxBehnkenEngine(),
         CentralCompositeEngine(),
     )
