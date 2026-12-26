@@ -133,7 +133,7 @@ PROJECT_ROUTES = [
     (method, path)
     for method, path in routes()
     if path not in PUBLIC
-    and not path.startswith(("/auth", "/users", "/audit"))
+    and not path.startswith(("/auth", "/users", "/audit", "/system"))
     and path != "/projects"
 ]
 READS = {"/designs/preview", "/designs/{design_id}/validate", "/analysis/{analysis_id}/surface",
@@ -213,7 +213,7 @@ def test_only_administrators_manage_accounts(client, people):
     for person in people.values():
         body = {"username": "x1", "display_name": "x", "password": NEW_PASSWORD}
         for response in (
-            person.get("users"), person.get("audit"), person.post("users", json=body),
+            person.get("users"), person.get("audit"), person.get("system/backup"), person.post("users", json=body),
             person.patch("users/USR-0003", json={"role": "admin"}),
         ):
             fails(response, 403, "DOE_PERMISSION_DENIED")

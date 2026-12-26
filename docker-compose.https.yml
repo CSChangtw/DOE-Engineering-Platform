@@ -1,0 +1,65 @@
+# HTTPS deployment. Set COMPOSE_FILE and SITE_ADDRESS in .env, see documentation/DEPLOYMENT.md.
+# Uses the same data volume as docker-compose.yml.
+x-common: &common
+  restart: unless-stopped
+  logging:
+    options:
+      max-size: 10m
+      max-file: "5"
+
+services:
+  backend:
+    <<: *common
+    build: ./backend
+    # No published port: only the frontend can reach the API.
+    environment:
+      DATABASE_URL: sqlite:////data/doe_platform.db
+      COOKIE_SECURE: "1"
+      FORWARDED_ALLOW_IPS: "*"
+      TOKEN_HOURS: ${TOKEN_HOURS:-12}
+      BACKUP_DIR: /backups
+    volumes:
+      - doe_data:/data
+      - ${BACKUP_PATH:-./backups}:/backups:ro
+  frontend:
+    <<: *common
+    build:
+      context: ./frontend
+      target: https
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?請在 .env 設定 SITE_ADDRESS}
+      SITE_TLS: ${SITE_TLS:-}
+    volumes:
+      - caddy_data:/data
+      - ./certs:/certs:ro
+    depends_on:
+      backend:
+        condition: service_healthy
+  backup:
+    <<: *common
+    build: ./backend
+    command: ["python", "-m", "app.backup", "run"]
+    healthcheck:
+      test: ["CMD", "python", "-m", "app.backup", "check"]
+      interval: 10m
+      start_period: 2m
+      start_interval: 10s
+    init: true
+    environment:
+      DATABASE_URL: sqlite:////data/doe_platform.db
+      BACKUP_DIR: /backups
+      BACKUP_TIME: ${BACKUP_TIME:-02:30}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-30}
+      BACKUP_KEEP_MONTHS: ${BACKUP_KEEP_MONTHS:-12}
+    volumes:
+      - doe_data:/data
+      - ${BACKUP_PATH:-./backups}:/backups
+    depends_on:
+      backend:
+        condition: service_healthy
+volumes:
+  doe_data:
+  caddy_data:

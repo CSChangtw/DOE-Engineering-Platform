@@ -105,19 +105,33 @@ class Throttle:
                 )
             self._failures[name] = [*recent, now]
 
+    def forgive(self, name: str) -> None:
+        """Take back the latest attempt, because it was not a failure."""
+        with self._lock:
+            attempts = self._failures.get(name, [])[:-1]
+            if attempts:
+                self._failures[name] = attempts
+            else:
+                self._failures.pop(name, None)
+
     def clear(self, name: str) -> None:
         with self._lock:
             self._failures.pop(name, None)
 
 
 throttle = Throttle()
+# Against trying a few common passwords on many accounts. Offices share one address.
+address_throttle = Throttle(limit=30)
 _dummy_hash = ""
 
 
-def check_credentials(session: Session, username: str, password: str) -> User | None:
+def check_credentials(
+    session: Session, username: str, password: str, address: str
+) -> User | None:
     """The matching active user, or None. Takes as long for unknown names as for known ones."""
     global _dummy_hash
     name = username.strip().lower()
+    address_throttle.attempt(address)
     throttle.attempt(name)
     user = session.scalar(select(User).where(User.username == name))
     if user is None:
@@ -127,4 +141,5 @@ def check_credentials(session: Session, username: str, password: str) -> User | 
     if not verify_password(password, user.password_hash) or not user.active:
         return None
     throttle.clear(name)
+    address_throttle.forgive(address)
     return user

@@ -27,6 +27,8 @@ def engine(tmp_path):
 def anonymous(engine, monkeypatch):
     monkeypatch.setattr(accounts, "COST", (2, 1, 1))  # real hashing is slow on purpose
     monkeypatch.setattr(accounts, "throttle", accounts.Throttle())
+    monkeypatch.setattr(accounts, "address_throttle", accounts.Throttle(limit=30))
+
     def session():
         with Session(engine) as session:
             yield session
