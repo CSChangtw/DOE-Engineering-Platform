@@ -2,6 +2,8 @@
 id: S14
 name: optimization
 version: 1.0.0
+category: optimization
+engine: app.services.optimization
 description: 設定單目標或多目標最佳化、解讀建議配比並提醒做確認試驗。已有分析結果且要找最佳條件時使用。
 ---
 

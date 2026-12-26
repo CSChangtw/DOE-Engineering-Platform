@@ -1,7 +1,9 @@
 ---
 id: S00
 name: research-planning
-version: 1.0.0
+version: 1.1.0
+category: planning
+engine: none
 description: 把研究問題整理成反應值、因子、範圍與限制。專案還沒有因子，或使用者描述新的研究時使用。
 ---
 
@@ -25,15 +27,8 @@ description: 把研究問題整理成反應值、因子、範圍與限制。專�
 
 `limit_min`、`limit_max` 是做得出來的極限，用於判斷會超出 low／high 的試驗點。
 
-# 混凝土常見提醒
-- 水膠比、用水量、膠結材總量三者只有兩個能獨立改變。
-- 爐石粉與飛灰的取代率有合計上限時，用因子限制。
-- 一盤混凝土是一個獨立拌次；同盤的多個試體不是重複試驗。
-- 強塑劑用量與坍度、含氣量有關，低水膠比時可能不夠用。
-- 礦物摻料的影響隨齡期改變，建議同時量測 28 天以外的齡期。
-
 # 流程
-1. 用 get_project 看專案已有的因子與限制，不要重複新增。
+1. 用 get_project 看專案已有的因子與限制，不要重複新增。研究混凝土或膠結材時，同時載入 concrete-materials。
 2. 整理並回報：已知事實、假設、仍待確認的事項。
 3. 用 propose_factors 提出因子，需要時再用 propose_constraint 提出限制。
 4. 使用者確認後，載入 doe-method-selection。

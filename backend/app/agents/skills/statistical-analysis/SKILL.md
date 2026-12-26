@@ -1,7 +1,9 @@
 ---
 id: S12
 name: statistical-analysis
-version: 1.0.0
+version: 1.1.0
+category: analysis
+engine: app.statistics.regression
 description: 選擇分析模型並解讀 ANOVA、迴歸與診斷結果。已有試驗數據，或要說明既有分析時使用。
 ---
 
@@ -9,7 +11,8 @@ description: 選擇分析模型並解讀 ANOVA、迴歸與診斷結果。已有�
 1. 用 get_design 看有哪些量測項目、齡期、拌次數、尚未試驗的組合，以及既有分析。
 2. 已有適合且沒有過期的分析時直接用 get_analysis 解讀，不要重做。
 3. 需要新分析時用 propose_analysis。模型階數要配合設計：二水準設計用 linear；CCD、BBD、二次設計用 quadratic。
-4. 使用者確認後，依下列順序解讀。
+4. 使用者確認後，依下列順序解讀。要採用模型、做最佳化，或使用者問準不準時，再載入 model-validation。
+5. 田口設計的 S/N 比分析見 taguchi。
 
 # 解讀順序
 1. **是否可信**：先看平台的 `interpretation`，它由固定規則產生。你的說明不可與它矛盾；有不同看法時，明說是推論。

@@ -20,7 +20,7 @@ from app.api.outdated import outdated_notes
 from app.doe_engine.constraints import parse_constraint
 from app.doe_engine.errors import DOEError
 from app.doe_engine.registry import resolve_method
-from app.models import Analysis, Design, Factor, Optimization, Project
+from app.models import Analysis, Design, Factor, Optimization, Project, SignalAnalysis
 from app.reporting.content import METHODS
 from app.schemas.analysis import AnalysisCreate, ModelSpec
 from app.schemas.base import RequestModel
@@ -30,6 +30,7 @@ from app.schemas.factor import FactorCreate
 from app.schemas.optimization import Criterion, EvaluateRequest, FactorLimit, OptimizationCreate
 from app.schemas.recommendation import Purpose, RecommendationRequest
 from app.schemas.report import ReportCreate
+from app.schemas.signal import SignalCreate, SignalGoal
 from app.services.responses import fetch, responses_query
 
 METHOD_HELP = "方法名稱，例如 ccd、bbd、full_factorial；見 doe-method-selection"
@@ -188,6 +189,16 @@ def analysis_view(session: Session, row: Analysis) -> dict[str, Any]:
     }
 
 
+def signal_view(row: SignalAnalysis) -> dict[str, Any]:
+    return {
+        "signal_id": public_id(SignalAnalysis, row.id),
+        "design_id": public_id(Design, row.design_id),
+        "response": row.response,
+        "age_days": row.age_days,
+        "result": row.result,
+    }
+
+
 def optimization_view(session: Session, row: Optimization) -> dict[str, Any]:
     read = optimization.optimization_read(row)
     return {
@@ -215,6 +226,10 @@ class DesignInput(RequestModel):
 
 class AnalysisInput(RequestModel):
     analysis_id: str = Field(examples=["ANL-0001"])
+
+
+class SignalInput(RequestModel):
+    signal_id: str = Field(examples=["SNR-0001"])
 
 
 class OptimizationInput(RequestModel):
@@ -263,6 +278,11 @@ def _get_design(session: Session, project: Project, body: DesignInput) -> Readin
 def _get_analysis(session: Session, project: Project, body: AnalysisInput) -> Reading:
     row = _in_project(session, project, Analysis, body.analysis_id)
     return Reading(f"讀取分析 {body.analysis_id}（{row.response}）", analysis_view(session, row))
+
+
+def _get_signal(session: Session, project: Project, body: SignalInput) -> Reading:
+    row = _in_project(session, project, SignalAnalysis, body.signal_id)
+    return Reading(f"讀取 S/N 比分析 {body.signal_id}（{row.response}）", signal_view(row))
 
 
 def _get_optimization(session: Session, project: Project, body: OptimizationInput) -> Reading:
@@ -317,6 +337,13 @@ class ProposeAnalysis(RequestModel):
     response: str
     age_days: float | None = Field(default=None, ge=0, description="只有一個齡期時可省略")
     model: ModelSpec = Field(default_factory=ModelSpec)
+
+
+class ProposeSignal(RequestModel):
+    design_id: str = Field(examples=["DSN-0001"])
+    response: str
+    age_days: float | None = Field(default=None, ge=0, description="只有一個齡期時可省略")
+    goal: SignalGoal = Field(description="larger 望大、smaller 望小、nominal 望目")
 
 
 class ProposeOptimization(RequestModel):
@@ -430,6 +457,25 @@ def _create_analysis(session: Session, project: Project, body: dict[str, Any]):
     return key, analysis_view(session, get_by_public_id(session, Analysis, key))
 
 
+def _propose_signal(session: Session, project: Project, body: ProposeSignal) -> Proposal:
+    _in_project(session, project, Design, body.design_id)
+    request = SignalCreate(**body.model_dump())
+    row = signal.build_signal_analysis(request, session)
+    request.age_days = row.age_days
+    goal = {"larger": "望大", "smaller": "望小", "nominal": "望目"}[body.goal]
+    return Proposal(
+        f"{body.design_id} 的「{body.response}」（{row.age_days:g} 天）S/N 比分析：{goal}特性",
+        request.model_dump(),
+        notes=row.result["warnings"],
+        topic=f"{body.design_id}/{body.response}/{row.age_days}",
+    )
+
+
+def _create_signal(session: Session, project: Project, body: dict[str, Any]):
+    key = signal.create_signal_analysis(SignalCreate(**body), session).signal_id
+    return key, signal_view(get_by_public_id(session, SignalAnalysis, key))
+
+
 GOALS = {"maximize": "越高越好", "minimize": "越低越好", "target": "接近目標", "range": "符合範圍"}
 
 
@@ -489,6 +535,7 @@ TOOLS = {
         ),
         Tool("get_analysis", "讀取保存的分析：統計結果與平台的固定規則解讀。",
              AnalysisInput, _get_analysis),
+        Tool("get_signal_analysis", "讀取保存的 S/N 比分析（田口法）。", SignalInput, _get_signal),
         Tool("get_optimization", "讀取保存的最佳化結果。", OptimizationInput, _get_optimization),
         Tool("predict_settings", "用某次最佳化的模型預測其他因子組合。須給每個因子的實際值。",
              PredictInput, _predict),
@@ -506,6 +553,8 @@ TOOLS = {
              ProposeDesign, _propose_design, _create_design),
         Tool("propose_analysis", "提出要執行的統計分析。" + PENDING,
              ProposeAnalysis, _propose_analysis, _create_analysis),
+        Tool("propose_signal_analysis", "提出要執行的 S/N 比分析（田口、全因子、部分因子）。" + PENDING,
+             ProposeSignal, _propose_signal, _create_signal),
         Tool("propose_optimization", "提出要執行的最佳化。" + PENDING,
              ProposeOptimization, _propose_optimization, _create_optimization),
         Tool("propose_report", "提出要產生的 Word 與 PDF 報告，內容為該設計最新的紀錄。" + PENDING,

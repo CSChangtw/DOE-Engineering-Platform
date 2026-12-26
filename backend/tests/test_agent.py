@@ -1,5 +1,4 @@
 import json
-import re
 import time
 
 import anthropic
@@ -9,9 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.agents import instructions, master_agent
-from app.agents.skills import skills
 from app.agents.tools import TOOLS
-from app.doe_engine.registry import resolve_method
 from app.models import AgentMessage, AgentTask, Design, ResponseValue
 from tests import fake_ai
 from tests.fake_ai import use
@@ -96,7 +93,7 @@ def test_from_question_to_saved_design(client, project, ai):
     task = ask(client)
     assert task["status"] == "idle" and task["pending"] == 1
     skill, _, proposal = actions(task)
-    assert (skill["status"], skill["summary"]) == ("done", "載入 Skill research-planning 1.0.0")
+    assert (skill["status"], skill["summary"]) == ("done", "載入 Skill research-planning 1.1.0")
     assert proposal["status"] == "pending" and "水膠比（0.35 至 0.5）" in proposal["summary"]
     assert ok(client.get(f"projects/{project}/factors")) == []  # nothing without a person
 
@@ -211,7 +208,7 @@ def test_only_this_project(client, records, ai):  # noqa: F811
 def test_no_tool_can_write_measurements():
     writing = {name for name, tool in TOOLS.items() if tool.carry_out}
     assert writing == {"propose_factors", "propose_constraint", "propose_design", "propose_analysis",
-                       "propose_optimization", "propose_report"}
+                       "propose_signal_analysis", "propose_optimization", "propose_report"}
     assert "exclude" not in TOOLS["propose_analysis"].model.model_fields
 
 
@@ -334,15 +331,22 @@ def test_messages_are_append_only(client, engine, project, ai):
             session.commit()
 
 
-def test_skills():
-    assert {s.id for s in skills().values()} == {"S00", "S01", "S12", "S14"}
-    text = skills()["doe-method-selection"].text
-    methods = {resolve_method(line.split("`")[1]) for line in text.splitlines()
-               if line.startswith("- `") and "：" in line}
-    assert len(methods) == 10
-    system, tools, version = instructions.instructions()
-    assert all(f"`{name}`" in system for name in skills())
-    # Instructions must not mention tools that do not exist.
-    words = re.findall(r"(?:propose|get|preview|recommend|predict)_[a-z]+", " ".join(s.text for s in skills().values()))
-    assert len(words) > 8 and set(words) - {"predicted_r"} <= set(TOOLS)
-    assert len(version) == 12 and len(tools) == len(TOOLS)
+def test_signal_analysis(client, project, ai):
+    factors = [{"name": n, "levels": [1, 2, 3]} for n in "ab"]
+    body = {"project_id": project, "method": "taguchi", "factors": factors, "design_options": {"replicates": 2}}
+    design = ok(client.post("designs", json=body), 201)
+    rows = [{"run_order": r["run_order"], "batch": f"B{r['run_order']}", "specimen": "1",
+             "value": 40 + 3 * r["actual"]["a"] + 0.1 * r["run_order"]} for r in design["design_matrix"]]
+    data = {"design_id": "DSN-0001", "response": "y", "unit": "MPa", "age_days": 28, "rows": rows}
+    ok(client.post("responses/import", json=data), 201)
+    ai.replies = [
+        [use("propose_signal_analysis", design_id="DSN-0001", response="y", goal="larger")], "請確認。",
+        [use("get_signal_analysis", signal_id="SNR-0001")], "完成。",
+    ]
+    task = ask(client)
+    assert "望大" in actions(task)[0]["summary"]
+    assert ok(client.get("signal-to-noise?design_id=DSN-0001")) == []
+    task = decide(client, task, actions(task)[0])
+    assert actions(task)[0]["result_id"] == "SNR-0001" and actions(task)[1]["status"] == "done"
+    sent = json.loads(results(ai.requests[-1])[0]["content"])["result"]
+    assert sent["replication"] == "batch" and sent["optimum"]

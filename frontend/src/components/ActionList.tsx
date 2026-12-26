@@ -2,7 +2,7 @@ import { post, type AgentAction, type AgentTask } from '../api'
 import { useAction } from '../hooks'
 import { ErrorBox } from './ui'
 
-const PAGES: Record<string, string> = { DSN: 'designs', ANL: 'analysis', OPT: 'optimization' }
+const PAGES: Record<string, string> = { DSN: 'designs', ANL: 'analysis', OPT: 'optimization', SNR: 'signals' }
 const DECIDED: Record<string, string> = {
   confirmed: '已確認並執行',
   rejected: '不採用',
