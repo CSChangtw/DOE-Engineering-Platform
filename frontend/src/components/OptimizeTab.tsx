@@ -297,6 +297,12 @@ function OptimizeForm(props: {
           新增項目
         </button>
       </div>
+      {design.details.constraints && (
+        <p className="note">
+          搜尋時會遵守因子之間的限制：{design.details.constraints.map((item) => item.label).join('；')}
+          ，以及專案後來新增的限制。
+        </p>
+      )}
       <details open={Object.keys(limits).length > 0}>
         <summary>縮小因子範圍（選填）</summary>
         <p className="note">預設使用整個試驗範圍。留空表示不另外限制。</p>

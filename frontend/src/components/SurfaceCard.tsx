@@ -14,6 +14,7 @@ export function SurfaceCard({ analysis, design }: { analysis: Analysis; design: 
   const [axes, setAxes] = useState({ x: continuous[0], y: continuous[1] })
   const [fixed, setFixed] = useState<Record<string, Setting>>({})
   const mixture = analysis.result.mixture
+  const limits = analysis.result.constraints
   const rest = names.filter((name) => name !== axes.x && name !== axes.y)
   const [chosen, setBalance] = useState(rest[0])
   const balance = mixture ? (rest.includes(chosen) ? chosen : rest[0]) : undefined
@@ -86,7 +87,7 @@ export function SurfaceCard({ analysis, design }: { analysis: Analysis; design: 
     <Card
       title={`反應曲面：${label}`}
       note={`顏色越深，模型預測值越高。${
-        balance ? `其餘用量由${balance}補足總量，空白處是不可行的配方。` : '空白處離試驗點太遠，不提供預測。'
+        balance ? `其餘用量由${balance}補足總量，空白處是不可行的配方。` : limits ? '空白處不符合限制或離試驗點太遠，不提供預測。' : '空白處離試驗點太遠，不提供預測。'
       }這是模型預測值，不是實測值，採用前請做確認試驗。`}
     >
       <div className="form">
@@ -104,7 +105,7 @@ export function SurfaceCard({ analysis, design }: { analysis: Analysis; design: 
         {others.map((name) => {
           const value = fixed[name] ?? surface.data?.fixed[name]
           const choices = options(name)
-          if (mixture && typeof value === 'number' && !choices.includes(value)) choices.unshift(value)
+          if ((mixture || limits) && typeof value === 'number' && !choices.includes(value)) choices.unshift(value)
           const index = choices.findIndex((choice) =>
             typeof choice === 'number' && typeof value === 'number'
               ? Math.abs(choice - value) < 1e-9 * Math.max(1, Math.abs(choice))

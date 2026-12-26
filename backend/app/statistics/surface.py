@@ -3,10 +3,13 @@
 Both work in coded units and are averages over categorical factors and blocks.
 """
 
+from collections.abc import Sequence
 from itertools import combinations
 from typing import Any
 
 import numpy as np
+
+from app.doe_engine.constraints import feasible, parse_constraint
 
 STEPS = 6
 STEP = 0.5
@@ -46,7 +49,9 @@ def _actual(result: dict[str, Any], names: list[str], coded: np.ndarray) -> dict
 
 
 def canonical_analysis(
-    result: dict[str, Any], observations: list[dict[str, Any]]
+    result: dict[str, Any],
+    observations: list[dict[str, Any]],
+    constraints: Sequence[dict[str, Any]] = (),
 ) -> dict[str, Any] | None:
     """Stationary point and curvatures of a second-order model."""
     surface = _polynomial(result, observations)
@@ -63,6 +68,7 @@ def canonical_analysis(
         (point >= tested.min(axis=0) - 1e-9).all()
         and (point <= tested.max(axis=0) + 1e-9).all()
         and (point**2).sum() <= (tested**2).sum(axis=1).max() + 1e-9
+        and feasible([parse_constraint(c) for c in constraints], _actual(result, names, point))
     )
     curved = values[np.abs(values) >= _FLAT * largest]
     return {
@@ -86,12 +92,15 @@ def canonical_analysis(
 
 
 def steepest_path(
-    result: dict[str, Any], observations: list[dict[str, Any]], factors: list[dict[str, Any]]
+    result: dict[str, Any],
+    observations: list[dict[str, Any]],
+    factors: list[dict[str, Any]],
+    constraints: Sequence[dict[str, Any]] = (),
 ) -> dict[str, Any] | None:
     """Settings along the steepest ascent and descent of a first-order model.
 
     Each step moves the most influential factor by half a coded unit. A path stops before
-    leaving a factor's stated limits, or turning an amount negative that was tested from zero up.
+    leaving a factor's stated limits, breaking a constraint, or turning an amount negative that was tested from zero up.
     """
     surface = _polynomial(result, observations)
     if surface is None or not surface[0]:
@@ -110,6 +119,9 @@ def steepest_path(
     tested = np.array([[row["coded"][name] for name in names] for row in observations])
     low, high = tested.min(axis=0) - 1e-9, tested.max(axis=0) + 1e-9
     direction = slopes / abs(slopes[strongest])
+    limited = [parse_constraint(c) for c in constraints]
+    if not feasible(limited, _actual(result, names, np.zeros(len(names)))):
+        return None  # The path would start from a combination that cannot be made.
 
     def walk(sign: int) -> list[dict[str, Any]]:
         points = []
@@ -120,6 +132,8 @@ def steepest_path(
                 bottom, top = limits[name]
                 if (bottom is not None and value < bottom) or (top is not None and value > top):
                     return points
+            if not feasible(limited, settings):
+                return points
             points.append(
                 {
                     "settings": settings,

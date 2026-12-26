@@ -13,6 +13,7 @@ import numpy as np
 
 from app.doe_engine.assembly import Point, assemble
 from app.doe_engine.base import DesignEngine, DesignRequest, DesignResult
+from app.doe_engine.constraints import Constraint, polytope_vertices, select
 from app.doe_engine.diagnostics import model_diagnostics
 from app.doe_engine.errors import DOEError
 from app.doe_engine.factors import check_names, is_number
@@ -104,6 +105,44 @@ def edge_midpoints(
     return np.array([(vertices[i] + vertices[j]) / 2 for i, j in pairs])
 
 
+def constrained_region(
+    names: list[str], low: np.ndarray, high: np.ndarray, total: float,
+    constraints: list[Constraint],
+) -> tuple[np.ndarray, np.ndarray]:
+    """Corners and edge midpoints of the region left by the bounds and the constraints."""
+    q = len(names)
+    rows = [*np.eye(q), *-np.eye(q)]
+    limits = [*high / total, *-low / total]
+    for constraint in constraints:
+        for terms, bound in constraint.sides():
+            rows.append(np.array([terms.get(name, 0.0) for name in names]))
+            limits.append(bound / total)
+    # The last component is one minus the others.
+    matrix, bounds = np.array(rows), np.array(limits)
+    reduced, room = matrix[:, :-1] - matrix[:, -1:], bounds - matrix[:, -1]
+    corners = polytope_vertices(reduced, room)
+    if corners is None:
+        raise DOEError(
+            "DOE_INFEASIBLE_DESIGN",
+            "符合限制的配方太少，沒有可調整的空間；請放寬成分範圍或限制："
+            f"「{'」「'.join(c.label for c in constraints)}」。",
+        )
+    lengths = np.linalg.norm(reduced, axis=1)
+    active = np.abs(corners @ reduced.T - room) <= 1e-7 * np.maximum(lengths, 1)
+    active &= lengths > 1e-12
+    vertices = np.column_stack([corners, 1 - corners.sum(axis=1)]).round(10) + 0.0
+    order = np.lexsort(-vertices.T[::-1])
+    vertices, active = vertices[order], active[order]
+    edges = [
+        (vertices[i] + vertices[j]) / 2
+        for i, j in combinations(range(len(vertices)), 2)
+        # An edge lies in all but one dimension's worth of independent limits.
+        if (shared := active[i] & active[j]).sum() >= q - 2
+        and np.linalg.matrix_rank(reduced[shared], tol=1e-9) == q - 2
+    ]
+    return vertices * total, np.array(edges).reshape(-1, q) * total
+
+
 def _number(value: float) -> float:
     return float(f"{value:.12g}") + 0.0
 
@@ -141,10 +180,15 @@ class MixtureEngine(DesignEngine):
         simplex = bool((high >= low + spread - _TOLERANCE * total).all())
 
         if kind == "extreme_vertices":
-            vertices = extreme_vertices(low, high, total)
+            constraints, _ = select(request.constraints, names)
+            if constraints:
+                vertices, edges = constrained_region(names, low, high, total, constraints)
+            else:
+                vertices = extreme_vertices(low, high, total)
+                edges = edge_midpoints(vertices, low, high, total)
             groups = [("vertex", vertices)]
             if get_choice(options, "edge_points", True, (True, False)):
-                groups.append(("edge", edge_midpoints(vertices, low, high, total)))
+                groups.append(("edge", edges))
         else:
             if not simplex:
                 raise DOEError(

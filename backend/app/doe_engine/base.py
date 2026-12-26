@@ -8,6 +8,8 @@ class DesignRequest:
     factors: list[dict[str, Any]]
     options: dict[str, Any] = field(default_factory=dict)
     random_seed: int | None = None
+    # Limits on combinations of factors, see app.doe_engine.constraints.
+    constraints: list[dict[str, Any]] = field(default_factory=list)
 
 @dataclass
 class DesignResult:

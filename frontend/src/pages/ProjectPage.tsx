@@ -1,5 +1,6 @@
-import { get, getAll, remove, type DesignSummary, type Factor, type Project } from '../api'
+import { get, getAll, remove, type Constraint, type DesignSummary, type Factor, type Project } from '../api'
 import { MembersCard } from '../components/MembersCard'
+import { ConstraintsCard } from '../components/ConstraintsCard'
 import { FactorForm } from '../components/FactorForm'
 import { Card, ErrorBox, Loading } from '../components/ui'
 import { by, date, METHOD_NAMES } from '../format'
@@ -16,16 +17,17 @@ export function describeFactor(factor: Factor): string {
 
 export function ProjectPage({ id }: { id: string }) {
   const { data, error, reload } = useLoad(id, async () => {
-    const [project, factors, designs] = await Promise.all([
+    const [project, factors, constraints, designs] = await Promise.all([
       get<Project>(`projects/${id}`),
       get<Factor[]>(`projects/${id}/factors`),
+      get<Constraint[]>(`projects/${id}/constraints`),
       getAll<DesignSummary>(`designs?project_id=${id}`),
     ])
-    return { project, factors, designs }
+    return { project, factors, constraints, designs }
   })
   const action = useAction()
   if (!data) return <Loading error={error} />
-  const { project, factors, designs } = data
+  const { project, factors, constraints, designs } = data
   const canEdit = project.role !== 'viewer'
 
   return (
@@ -71,6 +73,14 @@ export function ProjectPage({ id }: { id: string }) {
           </>
         )}
       </Card>
+
+      <ConstraintsCard
+        projectId={id}
+        factors={factors}
+        constraints={constraints}
+        canEdit={canEdit}
+        reload={reload}
+      />
 
       <Card title="實驗設計">
         {designs.length === 0 ? (

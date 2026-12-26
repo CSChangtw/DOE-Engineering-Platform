@@ -16,7 +16,7 @@ from app.statistics.descriptive import describe
 from app.statistics.regression import DEGREES, FactorData, fit_model
 from app.statistics.surface import canonical_analysis, steepest_path
 
-ANALYSIS_VERSION = "1.4.0"
+ANALYSIS_VERSION = "1.5.0"
 
 
 def batch_observations(
@@ -141,12 +141,15 @@ def analyse(
         [[specimen["value"] for specimen in row["specimens"]] for row in observations]
     )
     result["coding"] = coding
+    constraints = design.details.get("constraints", [])
+    if constraints:
+        result["constraints"] = constraints
     if total is not None:
         result["mixture"] = {"total": total}
     elif model.type == "quadratic":
-        result["canonical"] = canonical_analysis(result, observations)
+        result["canonical"] = canonical_analysis(result, observations, constraints)
     elif model.type == "linear":
-        result["steepest"] = steepest_path(result, observations, design.factors)
+        result["steepest"] = steepest_path(result, observations, design.factors, constraints)
     result["warnings"] += _alias_warnings(design, result["terms"])
 
     present = {row["run_order"] for row in observations}

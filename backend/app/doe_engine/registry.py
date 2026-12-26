@@ -1,6 +1,7 @@
 from app.doe_engine.base import DesignEngine, DesignRequest, DesignResult
 from app.doe_engine.box_behnken import BoxBehnkenEngine
 from app.doe_engine.central_composite import CentralCompositeEngine
+from app.doe_engine.constraints import MAX_CONSTRAINTS, feasible, select
 from app.doe_engine.errors import DOEError
 from app.doe_engine.fractional_factorial import FractionalFactorialEngine
 from app.doe_engine.full_factorial import FullFactorialEngine
@@ -60,4 +61,38 @@ def resolve_method(method: str) -> str:
 
 
 def generate_design(method: str, request: DesignRequest) -> DesignResult:
-    return ENGINES[resolve_method(method)].generate(request)
+    """Generate a design of which every run meets the constraints, or refuse.
+
+    D05, D06 and D07 choose their points inside the constraints. The points of the other methods
+    are fixed; leaving some out would destroy the properties the method is used for.
+    """
+    engine = ENGINES[resolve_method(method)]
+    if len(request.constraints) > MAX_CONSTRAINTS:
+        raise DOEError(
+            "DOE_INVALID_INPUT", "限制過多。",
+            count=len(request.constraints), limit=MAX_CONSTRAINTS,
+        )
+    result = engine.generate(request)
+    active, warnings = select(request.constraints, [f["name"] for f in request.factors])
+    if active:
+        points = {tuple(run["actual"].items()): run["actual"] for run in result.runs}.values()
+        bad = [point for point in points if not feasible(active, point)]
+        if bad:
+            broken = [c.label for c in active if not all(c.holds(point) for point in bad)]
+            raise DOEError(
+                "DOE_INFEASIBLE_DESIGN",
+                f"有 {len(bad)} 種試驗組合不符合限制「{'」「'.join(broken)}」，"
+                "而此方法的試驗點不能移動。"
+                + (
+                    "請改用極端頂點設計。"
+                    if engine.method_id == "D06"
+                    else "請改用多項式迴歸設計或均勻設計，或縮小因子的水準範圍。"
+                ),
+                example="、".join(
+                    f"{name} {value:.6g}" if not isinstance(value, str) else f"{name} {value}"
+                    for name, value in bad[0].items()
+                ),
+            )
+        result.metadata["constraints"] = [constraint.as_dict() for constraint in active]
+    result.metadata["warnings"] = [*warnings, *result.metadata["warnings"]]
+    return result

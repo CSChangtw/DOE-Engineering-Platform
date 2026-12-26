@@ -14,6 +14,7 @@ from app.models import (
     Design,
     Experiment,
     Factor,
+    FactorConstraint,
     Optimization,
     Project,
     Report,
@@ -25,6 +26,7 @@ from app.models import (
 _PREFIXES = {
     Project: "PRJ",
     Factor: "FAC",
+    FactorConstraint: "LIM",
     Design: "DSN",
     Experiment: "EXP",
     ResponseValue: "RSP",

@@ -3,6 +3,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 
 from app.schemas.base import RequestModel
+from app.schemas.constraint import ConstraintCreate
 from app.schemas.factor import FactorCreate
 
 Purpose = Literal[
@@ -17,6 +18,9 @@ class RecommendationRequest(RequestModel):
     )
     factors: list[FactorCreate] | None = Field(
         default=None, max_length=50, description="省略時使用專案的全部因子"
+    )
+    constraints: list[ConstraintCreate] | None = Field(
+        default=None, max_length=10, description="省略時使用專案中與這些因子有關的限制"
     )
     max_runs: int | None = Field(
         default=None, ge=1, le=200, description="最多能做的獨立拌次數；省略時以 200 為上限"

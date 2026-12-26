@@ -5,6 +5,7 @@ from pydantic import BaseModel, Field
 
 from app.schemas.account import ProjectRole
 from app.schemas.base import RequestModel
+from app.schemas.constraint import ConstraintCreate
 from app.schemas.factor import FactorCreate
 
 
@@ -14,6 +15,9 @@ class DesignCreate(RequestModel):
     model_order: int | None = Field(default=None, description="CCD 與 BBD 只接受 2")
     factors: list[FactorCreate] | None = Field(
         default=None, description="省略時使用專案的全部因子"
+    )
+    constraints: list[ConstraintCreate] | None = Field(
+        default=None, max_length=10, description="省略時使用專案中與這些因子有關的限制"
     )
     design_options: dict[str, Any] = Field(
         default_factory=dict,
@@ -48,6 +52,7 @@ class DesignRead(DesignSummary):
     role: ProjectRole = Field(description="目前使用者在此專案的角色")
     factors: list[dict[str, Any]]
     options: dict[str, Any]
+    constraints: list[dict[str, Any]]
     details: dict[str, Any]
     warnings: list[str]
     design_matrix: list[RunRead]
@@ -56,6 +61,7 @@ class DesignRead(DesignSummary):
 class DesignPreview(BaseModel):
     design_size: int
     random_seed: int | None
+    constraints: list[dict[str, Any]] = Field(description="套用的限制；保存時一併送出即得到相同設計")
     warnings: list[str]
     details: dict[str, Any]
     design_matrix: list[RunRead]

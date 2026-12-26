@@ -3,6 +3,7 @@ import {
   get,
   post,
   type Catalog,
+  type Constraint,
   type Design,
   type DesignPreview,
   type DesignRequest,
@@ -34,12 +35,13 @@ const HINTS: Record<string, string> = {
 
 export function NewDesignPage({ id }: { id: string }) {
   const { data, error } = useLoad(id, async () => {
-    const [project, factors, catalog] = await Promise.all([
+    const [project, factors, constraints, catalog] = await Promise.all([
       get<Project>(`projects/${id}`),
       get<Factor[]>(`projects/${id}/factors`),
+      get<Constraint[]>(`projects/${id}/constraints`),
       get<Catalog>('doe/catalog'),
     ])
-    return { project, factors, catalog }
+    return { project, factors, constraints, catalog }
   })
   const [excluded, setExcluded] = useState<string[]>([])
   const [picked, setMethod] = useState<string>()
@@ -54,6 +56,9 @@ export function NewDesignPage({ id }: { id: string }) {
   const method = picked ?? (mixtures.length > 0 && mixtures.length === data.factors.length ? 'D06' : 'D10')
   const usable = (factor: Factor) => (factor.type === 'mixture') === (method === 'D06')
   const selected = data.factors.filter((factor) => usable(factor) && !excluded.includes(factor.factor_id))
+  const limits = data.constraints.filter(({ terms }) =>
+    Object.keys(terms).every((name) => selected.some((factor) => factor.name === name)),
+  )
   const fractions = data.catalog.fractions.filter((item) => item.factors === selected.length)
 
   // Any change makes the preview out of date, so it is cleared.
@@ -73,7 +78,8 @@ export function NewDesignPage({ id }: { id: string }) {
       design_options: buildOptions(method, form, selected.length),
     }
     const result = await post<DesignPreview>('designs/preview', request)
-    // Keep the seed, so that what is saved is exactly what was previewed.
+    // Keep the seed and the limits, so that what is saved is exactly what was previewed.
+    request.constraints = result.constraints
     if (result.random_seed !== null) request.design_options.random_seed = result.random_seed
     setPreview({ request, result })
   }
@@ -129,6 +135,9 @@ export function NewDesignPage({ id }: { id: string }) {
               </span>
             </label>
           ))}
+          {limits.length > 0 && (
+            <p>設計會遵守這些限制：{limits.map((item) => item.label).join('；')}。</p>
+          )}
         </Card>
         <Card title="2. 選擇方法" note={HINTS[method]}>
           <MethodAdvisor

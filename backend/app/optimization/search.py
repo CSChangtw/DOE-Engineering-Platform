@@ -22,7 +22,8 @@ class Problem:
 
     evaluate(points, combination) returns one column per goal. Points farther from the
     center than `reach` (squared coded distance) are extrapolation and not allowed.
-    In a `mixture` the coordinates of a point must sum to one.
+    In a `mixture` the coordinates of a point must sum to one. `linear` holds (matrix, bounds)
+    of further limits matrix · x <= bounds.
     """
 
     goals: list[Goal]
@@ -32,6 +33,7 @@ class Problem:
     reach: float
     combinations: list[Any]
     mixture: bool = False
+    linear: tuple[np.ndarray, np.ndarray] | None = None
 
     def repair(self, points: np.ndarray) -> np.ndarray:
         """Bring points into the box and, for a mixture, onto the plane where they sum to one.
@@ -51,6 +53,9 @@ class Problem:
     def violation(self, points: np.ndarray, values: np.ndarray) -> np.ndarray:
         distance = (points**2).sum(axis=1)
         total = np.maximum(distance - self.reach, 0) / max(self.reach, 1e-12)
+        if self.linear is not None:
+            matrix, bounds = self.linear
+            total = total + np.maximum(points @ matrix.T - bounds, 0).sum(axis=1)
         for goal, column in zip(self.goals, values.T, strict=True):
             if not goal.is_objective:
                 total = total + goal.violation(column)

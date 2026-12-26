@@ -72,6 +72,7 @@ CONSTRUCTIONS = {
     "u_table": "標準 U 表構造",
     "u_star": "標準 U* 表構造",
     "optimized": "自行搜尋產生，不是標準 U 表",
+    "constrained": "在符合限制的範圍內搜尋產生，不是標準 U 表",
 }
 RSM_DESIGNS = {"ccd": "可旋轉中央合成", "ccd_face": "面心中央合成", "bbd": "Box-Behnken"}
 NATURE = {"maximum": "最大值", "minimum": "最小值", "saddle": "鞍點（往不同方向會升高或降低）"}
@@ -307,6 +308,12 @@ class Report:
                 + "。完整試驗矩陣見附錄 A。"
             ),
         )
+        constraints = design.details.get("constraints", [])
+        if constraints:
+            self.add(
+                Paragraph("因子之間的限制（所有試驗組合都符合）："),
+                Bullets([item["label"] for item in constraints]),
+            )
         self._method_details()
         self._warnings(design.details["warnings"])
 
@@ -373,9 +380,14 @@ class Report:
                         if spread["table"]
                         else ""
                     )
-                    + f"。中心化 L2 偏差 {num(spread['centered_l2'])}（隨機設計平均 "
-                    f"{num(spread['random_centered_l2'])}，越小越均勻），因子間最大相關係數 "
-                    f"{num(spread['max_correlation'], 3)}。"
+                    + (
+                        f"。與可行範圍的能量距離 {num(spread['energy_distance'])}（隨機設計平均 "
+                        f"{num(spread['random_energy_distance'])}，越小越均勻）"
+                        if spread["construction"] == "constrained"
+                        else f"。中心化 L2 偏差 {num(spread['centered_l2'])}（隨機設計平均 "
+                        f"{num(spread['random_centered_l2'])}，越小越均勻）"
+                    )
+                    + f"，因子間最大相關係數 {num(spread['max_correlation'], 3)}。"
                 )
             )
         if "array" in details:
@@ -785,6 +797,13 @@ class Report:
             ]
             if limits:
                 self.add(Paragraph("另外限制的因子範圍：" + "；".join(limits) + "。"))
+            constraints = item.trace.get("constraints", [])
+            if constraints:
+                self.add(
+                    Paragraph(
+                        "搜尋時遵守的因子限制：" + "；".join(c["label"] for c in constraints) + "。"
+                    )
+                )
             batches = request["confirmation_batches"]
             self.add(
                 Table(
