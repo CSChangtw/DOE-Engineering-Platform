@@ -171,7 +171,11 @@ export function AnalysisPage({ id }: { id: string }) {
       <p className="note">
         {MODELS[model.type]}
         {analysis.result.mixture
-          ? ' Scheffé 配方模型'
+          ? ` Scheffé 配方模型${
+              analysis.result.mixture.components
+                ? `加上其他因子，${model.include_interactions ? '含' : '不含'}交互作用`
+                : ''
+            }`
           : !model.include_interactions || model.interactions?.length === 0
             ? '模型，不含交互作用'
             : model.interactions
@@ -191,7 +195,12 @@ export function AnalysisPage({ id }: { id: string }) {
       <Warnings items={analysis.result.warnings} />
       <Card
         title="變異數分析（ANOVA）"
-        note="統計顯著只表示不太可能是隨機誤差，不代表影響大到有工程意義；請同時看係數大小。"
+        note={
+          '統計顯著只表示不太可能是隨機誤差，不代表影響大到有工程意義；請同時看係數大小。' +
+          (analysis.result.mixture?.components && model.include_interactions
+            ? '其他因子的列檢定它在所有配方下的影響；「配方×因子」檢定這個影響是否隨配方改變。'
+            : '')
+        }
       >
         <AnovaTable analysis={analysis} />
       </Card>
@@ -210,7 +219,9 @@ export function AnalysisPage({ id }: { id: string }) {
                 .join('；')}
               。
               {analysis.result.mixture &&
-                '成分的係數是其他成分都取最少用量時的預測值（可能超出該成分的上限），不單獨檢定；「×」項為正值表示混合後高於按比例平均。'}
+                (analysis.result.mixture.components
+                  ? '成分的係數是其他成分都取最少用量、其他因子在中心時的預測值（可能超出該成分的上限），不單獨檢定；成分相乘的項為正值，表示混合後高於按比例平均；「成分×其他因子」的項是該成分用量最多時，那個因子的影響。'
+                  : '成分的係數是其他成分都取最少用量時的預測值（可能超出該成分的上限），不單獨檢定；「×」項為正值表示混合後高於按比例平均。')}
             </>
           )
         }

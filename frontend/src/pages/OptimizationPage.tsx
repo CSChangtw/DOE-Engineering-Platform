@@ -89,7 +89,8 @@ function TryCard({ optimization, design }: { optimization: Optimization; design:
     )
     if (total !== undefined) {
       // Rounding must not change the total: the largest component makes up the difference.
-      const names = Object.keys(rounded).sort((a, b) => Number(rounded[b]) - Number(rounded[a]))
+      const components = design.details.mixture?.components ?? Object.keys(rounded)
+      const names = [...components].sort((a, b) => Number(rounded[b]) - Number(rounded[a]))
       const others = names.slice(1).reduce((sum, name) => sum + Number(rounded[name]), 0)
       rounded[names[0]] = String(Number((total - others).toPrecision(10)))
     }
@@ -111,7 +112,7 @@ function TryCard({ optimization, design }: { optimization: Optimization; design:
 
   return (
     <Card title="試算其他配比" note={`把建議值調整成實際可配料的數字，確認仍符合要求後再做確認試驗。${
-        total === undefined ? '' : `各成分合計必須是 ${total}。`
+        total === undefined ? '' : `${(design.details.mixture?.components ?? ['各成分']).join('、')}合計必須是 ${total}。`
       }`}>
       <form
         onSubmit={(event) => {

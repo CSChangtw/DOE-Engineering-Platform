@@ -9,6 +9,9 @@ Conventions
 - Term sums of squares are adjusted (type III): the term is tested given all others.
 - Mixtures use Scheffé models without an intercept. Their linear terms are tested together,
   against equal coefficients: one component cannot change while the others stay fixed.
+- Process factors z combined with a mixture enter as z, or as component × z for every component
+  (which contains z itself, as the components sum to one). Then the row "z" tests all of its
+  slopes, and "配方×z" only whether they differ between components.
 - With blocks, R² measures variation left after removing block differences.
 """
 
@@ -29,6 +32,7 @@ MAX_COLUMNS = 200
 # Polynomial models by name; a mixture's models are in scheffe.py.
 DEGREES = {"linear": 1, "quadratic": 2, "cubic": 3}
 MIXTURE_LINEAR = "線性混合"
+BLEND = "配方"
 # Residual sums of squares below this fraction of Σy² are rounding noise, not error.
 _NOISE = 1e-22
 
@@ -38,6 +42,7 @@ class FactorData:
     name: str
     values: Sequence[Any]
     categorical: bool = False
+    component: bool = False  # of a mixture
 
 
 @dataclass
@@ -45,6 +50,9 @@ class Term:
     name: str
     columns: np.ndarray
     labels: list[str] = field(default_factory=list)
+    # Tests of the term: a name, and the columns that stay in the model when it is removed.
+    # Without any, the whole term is tested.
+    tests: list[tuple[str, np.ndarray | None]] = field(default_factory=list)
 
 
 def _sum_coding(name: str, values: Sequence[Any]) -> Term:
@@ -115,7 +123,6 @@ def build_terms(
 
 
 def _mixture_terms(factors: list[FactorData], model: str) -> list[Term]:
-    _check_varied(factors)
     names = [factor.name for factor in factors]
     products = scheffe_terms(len(names), model)
     if len(products) > MAX_COLUMNS:
@@ -123,10 +130,43 @@ def _mixture_terms(factors: list[FactorData], model: str) -> list[Term]:
             "DOE_MODEL_INVALID", "模型項數過多。", model_columns=len(products), limit=MAX_COLUMNS
         )
     columns = scheffe_matrix(np.column_stack([factor.values for factor in factors]), model)
-    terms = [Term(MIXTURE_LINEAR, columns[:, : len(names)], names)]
+    ones = np.ones((len(columns), 1))
+    terms = [Term(MIXTURE_LINEAR, columns[:, : len(names)], names, [(MIXTURE_LINEAR, ones)])]
     for i, product in enumerate(products[len(names) :], start=len(names)):
         label = "×".join(names[j] for j in product)
         terms.append(Term(label, columns[:, [i]], [label]))
+    return terms
+
+
+def combined_terms(factors: list[FactorData], model: str, interactions: bool) -> list[Term]:
+    """A Scheffé model for the components, with any other factors as process factors.
+
+    `interactions` covers component × process and process × process. Models with blending terms
+    also have the squares of continuous process factors.
+    """
+    _check_varied(factors)
+    components = [factor for factor in factors if factor.component]
+    process = [factor for factor in factors if not factor.component]
+    terms = _mixture_terms(components, model)
+    if not process:
+        return terms
+    blend = terms[0]
+    main = build_terms(process, 1, False)
+    for term in main:
+        if interactions:
+            crossed = _product(blend, term)
+            tests = [(term.name, None), (f"{BLEND}×{term.name}", term.columns)]
+            terms.append(Term(term.name, crossed.columns, crossed.labels, tests))
+        else:
+            terms.append(term)
+    curved = 1 if model == "linear" else 2
+    # Interactions between process factors, then squares.
+    terms += build_terms(process, curved, interactions)[len(main) :]
+    size = sum(term.columns.shape[1] for term in terms)
+    if size > MAX_COLUMNS:
+        raise DOEError(
+            "DOE_MODEL_INVALID", "模型項數過多。", model_columns=size, limit=MAX_COLUMNS
+        )
     return terms
 
 
@@ -197,12 +237,13 @@ def fit_model(
 ) -> dict[str, Any]:
     """Fit the model. `cells` labels the design point of each observation.
 
-    `mixture` names a Scheffé model; the factors are then components that sum to one.
+    `mixture` names a Scheffé model for the factors marked as components, which sum to one;
+    `interactions` then says whether process factors interact (`degree` does not apply).
     """
     y = np.asarray(y, dtype=float)
     n = len(y)
     terms = (
-        _mixture_terms(factors, mixture)
+        combined_terms(factors, mixture, bool(interactions))
         if mixture
         else build_terms(factors, degree, interactions)
     )
@@ -265,13 +306,12 @@ def fit_model(
     start = base.shape[1]
     for term in terms:
         width = term.columns.shape[1]
-        reduced = np.delete(matrix, np.s_[start : start + width], axis=1)
-        df = width
-        if term.name == MIXTURE_LINEAR and mixture:
-            reduced = np.column_stack([np.ones(n), reduced])
-            df -= 1
-        term_ss = max(_rss(reduced, y) - residual_ss, 0.0)
-        anova.append(_f_row(term.name, term_ss, df, error_ms, residual_df))
+        others = np.delete(matrix, np.s_[start : start + width], axis=1)
+        for name, kept in term.tests or [(term.name, None)]:
+            reduced = others if kept is None else np.column_stack([kept, others])
+            df = parameters - reduced.shape[1]
+            term_ss = max(_rss(reduced, y) - residual_ss, 0.0)
+            anova.append(_f_row(name, term_ss, df, error_ms, residual_df))
         start += width
     anova.append(
         {"source": "殘差", "df": residual_df, "ss": residual_ss,
@@ -305,11 +345,11 @@ def fit_model(
     # --- Coefficients ---
     interval = fit.conf_int(0.05)
     # Components sum to one, so VIF and tests against zero mean nothing for a mixture's
-    # linear terms.
+    # linear terms. Slopes at a pure component can be tested, but not separated.
     untested = range(0)
     vif: list[float | None] = [None] * parameters
     if mixture:
-        untested = range(base.shape[1], base.shape[1] + len(factors))
+        untested = range(base.shape[1], base.shape[1] + sum(f.component for f in factors))
     else:
         centered = matrix[:, 1:] - matrix[:, 1:].mean(axis=0)
         scale = np.sqrt((centered**2).sum(axis=0))

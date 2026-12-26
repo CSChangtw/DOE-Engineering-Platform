@@ -9,6 +9,7 @@ from app.doe_engine.constraints import feasible, parse_constraint
 from app.doe_engine.errors import DOEError
 from app.doe_engine.scheffe import scheffe_matrix
 from app.models import Analysis
+from app.services.mixes import find_blend
 from app.statistics.regression import DEGREES
 
 GRID = 61
@@ -27,7 +28,8 @@ class FittedModel:
 
     Settings are coded for continuous factors and labels for categorical ones, one array
     per factor. Block effects sum to zero, so predictions are averages over blocks.
-    `total` is what the components of a mixture add up to, and None for other designs.
+    `blend` holds the components of a mixture and their total, and None for other designs.
+    `process` lists the continuous factors that are not components.
     """
 
     def __init__(self, analysis: Analysis):
@@ -40,12 +42,15 @@ class FittedModel:
             for name in self.names
             if name not in self.coding
         }
-        mixture = analysis.result.get("mixture")
-        self.total: float | None = mixture["total"] if mixture else None
+        self.blend = blend = find_blend(analysis.result, self.names)
+        self.process = [
+            name for name in self.coding if blend is None or name not in blend.components
+        ]
         self.constraints = [
             parse_constraint(item) for item in analysis.result.get("constraints", [])
         ]
         self._type = model["type"]
+        self._crossed: bool = model["include_interactions"]
         chosen = model.get("interactions")
         self._pairs = [
             (i, j)
@@ -68,17 +73,17 @@ class FittedModel:
             for name in self.coding
         }
         # Largest squared distance from the center among the tested points.
-        # A mixture is limited by its components' bounds and their sum instead.
+        # Components are limited by their bounds and their sum instead.
         self.reach = (
-            float("inf")
-            if mixture
-            else float(sum(observed[name] ** 2 for name in self.coding).max())
+            float(sum(observed[name] ** 2 for name in self.process).max())
+            if self.process
+            else float("inf")
         )
 
         columns = self._columns(observed)
         estimates = [row["estimate"] for row in analysis.result["coefficients"]]
         # Coefficients are ordered: intercept (except in mixtures), blocks, model columns.
-        self._intercept = 0 if mixture else 1
+        self._intercept = 1 if blend is None else 0
         self._blocks = len(estimates) - self._intercept - columns.shape[1]
         self._estimates = np.array(estimates)
         self._estimates[self._intercept : self._intercept + self._blocks] = 0
@@ -90,9 +95,8 @@ class FittedModel:
         self._covariance = np.linalg.inv(matrix.T @ matrix)
 
     def _columns(self, settings: dict[str, np.ndarray]) -> np.ndarray:
-        if self.total is not None:
-            points = np.column_stack([settings[name] for name in self.names])
-            return scheffe_matrix(points.astype(float), self._type)
+        if self.blend is not None:
+            return self._combined_columns(settings, self.blend.components)
         main, powers = [], []
         for name in self.names:
             categorical = name not in self.coding
@@ -104,6 +108,29 @@ class FittedModel:
         columns += [a * b for i, j in self._pairs for a in main[i] for b in main[j]]
         for power in range(2, DEGREES[self._type] + 1):
             columns += [column**power for column in powers]
+        return np.column_stack(columns)
+
+    def _combined_columns(
+        self, settings: dict[str, np.ndarray], components: list[str]
+    ) -> np.ndarray:
+        """The same columns as regression.combined_terms."""
+        points = np.column_stack([settings[name] for name in components]).astype(float)
+        columns = [scheffe_matrix(points, self._type)]
+        main = [
+            _basis(name not in self.coding, settings[name], self.levels.get(name, []))
+            for name in self.names
+            if name not in components
+        ]
+        if self._crossed:
+            columns += [points[:, [i]] * np.column_stack(z)
+                        for z in main for i in range(len(components))]
+            columns += [
+                (a * b)[:, None] for u, v in combinations(main, 2) for a in u for b in v
+            ]
+        else:
+            columns += [np.column_stack(z) for z in main]
+        if self._type != "linear":
+            columns += [(settings[name].astype(float) ** 2)[:, None] for name in self.process]
         return np.column_stack(columns)
 
     def possible(self, settings: dict[str, np.ndarray]) -> np.ndarray:
@@ -149,11 +176,12 @@ def response_surface(
     coding, names = model.coding, model.names
     if x == y or x not in coding or y not in coding:
         raise DOEError("DOE_INVALID_INPUT", "請選擇兩個不同的連續因子。", x=x, y=y)
-    if model.total is None:
+    components = model.blend.components if model.blend else []
+    if model.blend is None:
         if balance is not None:
             raise DOEError("DOE_INVALID_INPUT", "只有配方設計可以指定補足總量的成分。")
     else:
-        rest = [name for name in names if name not in (x, y)]
+        rest = [name for name in components if name not in (x, y)]
         balance = balance or next((name for name in rest if name not in fixed), rest[0])
         if balance not in rest:
             raise DOEError("DOE_INVALID_INPUT", "補足總量的成分不可是橫軸或縱軸。")
@@ -170,12 +198,13 @@ def response_surface(
             continue
         if name in coding:
             center, unit = coding[name]["center"], coding[name]["unit"]
-            if balance is not None or model.constraints:
+            average = name in components or bool(model.constraints)
+            if average:
                 # The average mix of the design, which lies inside its region.
                 mean = np.mean([row["coded"][name] for row in analysis.data])
                 center += unit * float(mean)
             value = fixed.get(
-                name, float(f"{center:.6g}") if balance or model.constraints else center
+                name, float(f"{center:.6g}") if average else center
             )
             center = coding[name]["center"]
             if isinstance(value, str):
@@ -200,16 +229,15 @@ def response_surface(
         used[name] = value
         settings[name] = np.full(GRID * GRID, level)
 
+    # Farther from the center than any tested point is extrapolation: leave it blank.
+    distance = sum((settings[name] ** 2 for name in model.process), np.zeros(GRID * GRID))
+    inside = distance <= model.reach * (1 + 1e-6)
     if balance is not None:
-        settings[balance] = 1 - sum(settings.values())
+        settings[balance] = 1 - sum(settings[n] for n in components if n != balance)
         low, high = model.bounds[balance]
-        inside = (settings[balance] >= low - 1e-9) & (settings[balance] <= high + 1e-9)
+        inside &= (settings[balance] >= low - 1e-9) & (settings[balance] <= high + 1e-9)
         if not inside.any():
             raise DOEError("DOE_INVALID_INPUT", "固定這些成分後，沒有可行的配方。")
-    else:
-        # Farther from the center than any tested point is extrapolation: leave it blank.
-        distance = sum(settings[name] ** 2 for name in coding)
-        inside = distance <= model.reach * (1 + 1e-6)
     inside = inside & model.possible(settings)
     if not inside.any():
         raise DOEError("DOE_INVALID_INPUT", "固定這些值後，沒有符合限制的組合。")

@@ -1,5 +1,7 @@
 """Actual proportions of each batch, recorded next to the settings the design asked for."""
 
+from collections.abc import Mapping
+from dataclasses import dataclass
 from typing import Any
 
 from sqlalchemy import select
@@ -12,6 +14,34 @@ from app.models import Batch, BatchMix, Design, DesignRun, Experiment
 LARGE_DEVIATION = 0.5
 # Rounding allowed in the sum of recorded components, relative to the total.
 MIX_TOLERANCE = 0.005
+
+
+@dataclass(frozen=True)
+class Blend:
+    """The components of a mixture and what they add up to."""
+
+    total: float
+    components: list[str]
+
+    def added(self, actual: Mapping[str, Any]) -> float:
+        return sum(actual[name] for name in self.components)
+
+    def scaled(self, actual: dict[str, Any]) -> dict[str, Any]:
+        """Scale the components to the total: only proportions matter. Others stay as they are."""
+        added = self.added(actual)
+        if abs(added - self.total) <= 1e-9 * self.total:
+            return actual
+        return actual | {name: actual[name] * self.total / added for name in self.components}
+
+
+def find_blend(details: Mapping[str, Any], names: list[str]) -> Blend | None:
+    """From the details of a design or the result of an analysis; None if not a mixture."""
+    mixture = details.get("mixture")
+    return Blend(mixture["total"], mixture.get("components", names)) if mixture else None
+
+
+def design_blend(design: Design) -> Blend | None:
+    return find_blend(design.details, [factor["name"] for factor in design.factors])
 
 
 def design_coding(runs: list[DesignRun], name: str) -> dict[str, float]:
@@ -31,29 +61,16 @@ def continuous_coding(design: Design) -> dict[str, dict[str, float]]:
     }
 
 
-def mixture_total(design: Design) -> float | None:
-    """What the components of a mixture design add up to; None for other designs."""
-    return design.details["mixture"]["total"] if "mixture" in design.details else None
-
-
-def to_total(actual: dict[str, float], total: float | None) -> dict[str, float]:
-    """Scale a mix to the design's total: only proportions matter. Others stay as they are."""
-    if total is None or abs(sum(actual.values()) - total) <= 1e-9 * total:
-        return actual
-    scale = total / sum(actual.values())
-    return {name: value * scale for name, value in actual.items()}
-
-
 def check_factors(
-    actual: dict[str, float], coding: dict[str, Any], where: str, total: float | None = None
+    actual: dict[str, float], coding: dict[str, Any], where: str, blend: Blend | None = None
 ) -> None:
     if set(actual) != set(coding):
         raise DOEError(
             "DOE_INVALID_INPUT", "請提供每個連續因子的實際值。", batch=where, factors=list(coding)
         )
-    if total is not None:
-        added = sum(actual.values())
-        if min(actual.values()) < 0 or abs(added - total) > MIX_TOLERANCE * total:
+    if blend is not None:
+        added, total = blend.added(actual), blend.total
+        if min(actual[name] for name in blend.components) < 0 or abs(added - total) > MIX_TOLERANCE * total:
             raise DOEError(
                 "DOE_INVALID_INPUT",
                 f"{where}的成分合計為 {added:g}，與配方總量 {total:g} 不符；"

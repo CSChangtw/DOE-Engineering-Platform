@@ -149,7 +149,7 @@ def add_mixes(
     if len({item.batch for item in body.rows}) < len(body.rows):
         raise DOEError("DOE_INVALID_INPUT", "同一拌次重複出現。")
     for item in body.rows:
-        check_factors(item.actual, optimizer.coding, item.batch, optimizer.total)
+        check_factors(item.actual, optimizer.coding, item.batch, optimizer.blend)
         previous = existing.get((item.batch,))
         if previous is not None and body.reason is None:
             raise DOEError(

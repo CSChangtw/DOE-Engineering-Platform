@@ -116,3 +116,44 @@ test('a limit on two factors shapes the design, the surface and the best mix', a
   await app.button('尋找最佳配比').click()
   await expect(page.getByText('剛好在限制「爐石粉 + 飛灰 ≤ 60」的界限上')).toBeVisible()
 })
+
+test('binder proportions and process factors are studied in one design', async ({ app, page }) => {
+  const parts = [
+    { name: '水泥', type: 'mixture', unit: '%', low: 40, high: 100 },
+    { name: '爐石', type: 'mixture', unit: '%', low: 0, high: 50 },
+    { name: '飛灰', type: 'mixture', unit: '%', low: 0, high: 30 },
+  ]
+  const project = await app.project(WB, ...parts)
+  await app.open(`projects/${project}/new-design`)
+  await expect(app.field('設計方法')).toHaveValue('D06')
+  await expect(app.field('配方設計類型')).toBeHidden()
+  await app.field('配方總量').fill('100')
+  await app.button('預覽設計').click()
+  await expect(page.getByText('（水泥、爐石、飛灰）合計為 100')).toBeVisible()
+  await app.button('確認並保存設計').click()
+  await expect(page).toHaveURL(/designs\/DSN-/)
+  const design = page.url().match(/DSN-\d+/)![0]
+  await app.measure(design, (mix, i) =>
+    50 - 0.2 * mix['飛灰'] - (60 + 3 * mix['飛灰']) * (mix['水膠比'] - 0.35) + (i % 3) * 0.1)
+
+  await app.open(`designs/${design}/analysis`)
+  await page.reload() // the data was entered behind the open page's back
+  await expect(app.field('交互作用（含配方與其他因子）')).toHaveValue('all')
+  await app.button('執行分析').click()
+  await expect(page).toHaveURL(/analysis\/ANL-/)
+  await expect(page.getByText('加上其他因子，含交互作用')).toBeVisible()
+  await expect(page.getByText('水膠比的影響隨配方不同')).toBeVisible()
+  await expect(page.getByRole('cell', { name: '配方×水膠比' })).toBeVisible()
+  await app.field('橫軸').selectOption('水膠比')
+  await app.field('縱軸').selectOption('飛灰')
+  await expect(app.field('補足總量的成分').locator('option')).toHaveText(['水泥', '爐石'])
+  await expect(page.locator('.contourlayer path, .heatmaplayer image').first()).toBeAttached()
+
+  await app.open(`designs/${design}/optimize`)
+  await app.field('最低可接受').fill('30')
+  await app.field('達到即滿意').fill('60')
+  await app.button('尋找最佳配比').click()
+  await expect(page.getByText('水泥、爐石、飛灰合計必須是 100')).toBeVisible()
+  await app.button('試算').click()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+})

@@ -22,7 +22,8 @@ class Problem:
 
     evaluate(points, combination) returns one column per goal. Points farther from the
     center than `reach` (squared coded distance) are extrapolation and not allowed.
-    In a `mixture` the coordinates of a point must sum to one. `linear` holds (matrix, bounds)
+    `mixture` marks the coordinates that are components, if any: they must sum to one, and do
+    not count towards the distance. `linear` holds (matrix, bounds)
     of further limits matrix · x <= bounds.
     """
 
@@ -32,8 +33,12 @@ class Problem:
     high: np.ndarray
     reach: float
     combinations: list[Any]
-    mixture: bool = False
+    mixture: np.ndarray | None = None
     linear: tuple[np.ndarray, np.ndarray] | None = None
+
+    def distance(self, points: np.ndarray) -> np.ndarray:
+        process = points if self.mixture is None else points[:, ~self.mixture]
+        return (process**2).sum(axis=1)
 
     def repair(self, points: np.ndarray) -> np.ndarray:
         """Bring points into the box and, for a mixture, onto the plane where they sum to one.
@@ -42,16 +47,16 @@ class Problem:
         so every feasible mix can be reached.
         """
         points = np.clip(points, self.low, self.high)
-        if not self.mixture:
+        if self.mixture is None:
             return points
-        excess = points.sum(axis=1, keepdims=True) - 1
-        room = np.where(excess > 0, points - self.low, self.high - points)
+        excess = points[:, self.mixture].sum(axis=1, keepdims=True) - 1
+        room = np.where(excess > 0, points - self.low, self.high - points) * self.mixture
         available = room.sum(axis=1, keepdims=True)
         share = np.divide(excess, available, out=np.zeros_like(excess), where=available > 0)
         return np.clip(points - share * room, self.low, self.high)
 
     def violation(self, points: np.ndarray, values: np.ndarray) -> np.ndarray:
-        distance = (points**2).sum(axis=1)
+        distance = self.distance(points)
         total = np.maximum(distance - self.reach, 0) / max(self.reach, 1e-12)
         if self.linear is not None:
             matrix, bounds = self.linear
@@ -196,8 +201,9 @@ def pareto_front(
         moved = np.repeat(points, repeats, axis=0)
         moved = problem.repair(moved + rng.normal(size=moved.shape) * step * width)
         # Pull points that left the tested region back to its edge.
-        distance = (moved**2).sum(axis=1)
-        moved *= np.sqrt(np.minimum(1, problem.reach / np.maximum(distance, 1e-12)))[:, None]
+        shrink = np.sqrt(np.minimum(1, problem.reach / np.maximum(problem.distance(moved), 1e-12)))
+        process = slice(None) if problem.mixture is None else ~problem.mixture
+        moved[:, process] *= shrink[:, None]
         points, labels, losses = keep_best(
             np.vstack([points, problem.repair(moved)]),
             np.concatenate([labels, np.repeat(labels, repeats)]),

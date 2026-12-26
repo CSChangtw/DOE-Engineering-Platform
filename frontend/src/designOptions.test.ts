@@ -28,6 +28,14 @@ describe('design options', () => {
     expect(() => buildOptions(method, { ...DEFAULTS, ...change }, 3)).toThrow(message)
   })
 
+  it('combines components with other factors', () => {
+    const options = {
+      design: 'combined', total: 100, model: 'quadratic', interactions: false, criterion: 'I', runs: 16, repeats: 3,
+    }
+    expect(buildOptions('D06', formFrom('D06', options), 5, true)).toEqual({ ...options, replicates: 1, randomize: true })
+    expect(formFrom('D06', options).mixture).toBe(DEFAULTS.mixture)
+  })
+
   // The same options as the recommendations of the server.
   it.each([
     ['D01', { replicates: 2 }],

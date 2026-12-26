@@ -13,6 +13,7 @@ import numpy as np
 
 from app.doe_engine import central_composite
 from app.doe_engine.base import DesignRequest, DesignResult
+from app.doe_engine.combined import model_terms, split_factors
 from app.doe_engine.constraints import select
 from app.doe_engine.errors import DOEError
 from app.doe_engine.factors import check_names
@@ -20,7 +21,7 @@ from app.doe_engine.mixture import parse_component
 from app.doe_engine.model_matrix import model_matrix, parse_mixed
 from app.doe_engine.registry import METHODS, generate_design
 
-RULES_VERSION = "1.1.0"
+RULES_VERSION = "1.2.0"
 MAX_RUNS = 200  # without a stated budget; larger designs are rarely practical
 WEIGHTS = {"purpose": 0.5, "information": 0.2, "economy": 0.2, "practicality": 0.1}
 LABELS = {
@@ -131,25 +132,23 @@ class Recommender:
         constraints: list[dict[str, Any]] | None = None,
     ):
         check_names(factors, minimum=1)
-        mixtures = [f for f in factors if f.get("type") == "mixture"]
-        if mixtures and len(mixtures) < len(factors):
-            raise DOEError(
-                "DOE_INVALID_INPUT",
-                "配方成分不能與其他因子放在同一個設計；請分開選擇因子。",
-            )
+        mixtures, others = split_factors(factors)
         self.factors = factors
         self.names = [f["name"] for f in factors]
         self.constraints = constraints or []
         self.constrained, self.unchecked = select(self.constraints, self.names)
         self.mixture = bool(mixtures)
+        self.combined = bool(mixtures and others)
         self.limit = max_runs or MAX_RUNS
         self.avoid_extremes = avoid_extremes and not self.mixture
         self.total = mixture_total
         self.goal = "search" if purpose == "optimization" and not region_known else purpose
         self.model = "quadratic" if self.goal in QUADRATIC else "linear"
         if self.mixture:
-            for factor in factors:
+            for factor in mixtures:
                 parse_component(factor, mixture_total)
+            for factor in others:
+                parse_mixed(factor)
             return
         self.parsed = {f["name"]: parse_mixed(f) for f in factors}
         self.continuous = {n: s for n, (s, _) in self.parsed.items() if s is not None}
@@ -202,7 +201,7 @@ class Recommender:
         """Every feasible variant of a method, or why there is none."""
         if self.mixture != (method_id == "D06"):
             return [], (
-                "因子是合計固定的配方成分，只能使用配方設計。"
+                "含有合計固定的配方成分，只能使用配方設計。"
                 if self.mixture
                 else "只適用於合計固定的配方成分。"
             )
@@ -247,6 +246,8 @@ class Recommender:
             return [(options | _budgeted(self.limit, terms, terms + 6), 1, "")]
         if method_id == "D06":
             model = "linear" if self.goal == "screening" else "quadratic"
+            if self.combined:
+                return self._combined_variants(model)
             base = {"total": self.total, "model": model, "center_points": 3}
             lattice = base | {"design": "simplex_lattice", "degree": 2}
             return [
@@ -280,6 +281,22 @@ class Recommender:
             )
             for n in (5, 3)
         ]
+
+    def _combined_variants(self, model: str) -> list[tuple[dict[str, Any], float, str]]:
+        base = {
+            "design": "combined", "total": self.total, "model": model,
+            "criterion": "D" if model == "linear" else "I",
+        }
+        choices = [(True, 1.0, "配方、其他因子與兩者的交互作用都能估計"),
+                   (False, 0.7, "不含交互作用，假設其他因子的影響不隨配方改變")]
+        if model == "linear":  # screening asks only which factors matter
+            choices = [(False, 1.0, "")]
+        found = []
+        for interactions, share, basis in choices:
+            terms = model_terms(self.factors, model, interactions)
+            sizes = _budgeted(self.limit, terms, terms + 6)
+            found.append((base | {"interactions": interactions} | sizes, share, basis))
+        return found
 
     @property
     def _robust(self) -> bool:
@@ -404,6 +421,8 @@ class Recommender:
             ),
         }
         reason = [REASONS[c.method_id]]
+        if self.combined:
+            reason.append("配方成分與其他因子合併在同一個設計，由電腦依模型選點。")
         if c.options.get("alpha") == "face":
             reason.append("採用面心軸點，所有試驗都在高低水準內。")
         elif c.options.get("scaling") == "inscribed":
@@ -413,6 +432,8 @@ class Recommender:
         if c.options.get("replicates") == 2:
             reason.append("整組重複兩次，可估計試驗誤差。")
         limitations = list(c.notes)
+        if c.options.get("interactions") is False and self.combined and c.fit < 1:
+            limitations.append("試驗次數不足以估計其他因子與配方的交互作用。")
         if c.method_id != "D10" or c.outside:
             limitations.append(LIMITATIONS[c.method_id])
         if c.options.get("alpha") == "face":

@@ -233,6 +233,29 @@ def optimal_points(
     return sorted(best[1] + _repeats(x, best[1], repeats, moments, criterion)), starts
 
 
+def optimality(
+    x: np.ndarray, chosen: list[int], moments: np.ndarray, criterion: str,
+    candidates: int, starts: int, repeats: int,
+) -> dict[str, Any]:
+    """How good the chosen rows of the candidate matrix are."""
+    design = x[chosen]
+    information = design.T @ design
+    inverse = np.linalg.inv(information)
+    return {
+        "criterion": criterion,
+        "candidates": candidates,
+        "starts": starts,
+        "repeats": repeats,
+        # Relative to a (usually impossible) design with X'X = N·I.
+        "d_efficiency": float(
+            100 * np.exp(np.linalg.slogdet(information)[1] / x.shape[1]) / len(chosen)
+        ),
+        # Variance of a predicted mean, in units of one batch's error variance.
+        "average_variance": float(np.trace(inverse @ moments)),
+        "max_variance": float(np.einsum("ij,jk,ik->i", x, inverse, x).max()),
+    }
+
+
 class PolynomialRegressionEngine(DesignEngine):
     method_id = "D05"
 
@@ -339,33 +362,20 @@ class PolynomialRegressionEngine(DesignEngine):
             )
             for i in chosen
         ]
-        design = x[chosen]
         diagnostics, warnings = model_diagnostics(
-            design, np.array(chosen, dtype=float).reshape(-1, 1), replicates,
+            x[chosen], np.array(chosen, dtype=float).reshape(-1, 1), replicates,
             replicates if options.get("blocking") else 1,
             model=model, advice="請增加試驗次數或減少模型項。",
         )
-        inverse = np.linalg.inv(design.T @ design)
-        variance = np.einsum("ij,jk,ik->i", x, inverse, x)
         return assemble(
             self.method_id,
             request,
             points,
             {
                 "suggested_model": {"type": model, "include_interactions": interactions},
-                "optimality": {
-                    "criterion": criterion,
-                    "candidates": count,
-                    "starts": starts,
-                    "repeats": repeats,
-                    # Relative to a (usually impossible) design with X'X = N·I.
-                    "d_efficiency": float(
-                        100 * np.exp(np.linalg.slogdet(design.T @ design)[1] / terms) / runs
-                    ),
-                    # Variance of a predicted mean, in units of one batch's error variance.
-                    "average_variance": float(np.trace(inverse @ moments)),
-                    "max_variance": float(variance.max()),
-                },
+                "optimality": optimality(
+                    x, chosen, moments, criterion, count, starts, repeats
+                ),
                 "diagnostics": diagnostics,
             },
             [

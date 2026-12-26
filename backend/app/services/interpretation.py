@@ -5,14 +5,16 @@ and nothing is saved. The thresholds are conventions that decide the wording, no
 """
 
 from collections.abc import Callable
+from itertools import combinations
 from typing import Any
 
 import numpy as np
 
 from app.models import Analysis
 from app.services.prediction import FittedModel
+from app.statistics.regression import BLEND
 
-RULES_VERSION = "1.1.0"
+RULES_VERSION = "1.2.0"
 ALPHA = 0.05
 WEAK_PREDICTION = 0.5  # predicted R² below this: too little of the variation is explained
 OVERFIT_GAP = 0.2  # adjusted minus predicted R²
@@ -78,13 +80,25 @@ class Interpreter:
         self._reliability()
         if self.model_row["p"] is not None and self.model_row["p"] < ALPHA:
             self.model = FittedModel(self.analysis)
+            blend = self.model.blend
+            self.components = blend.components if blend else []
+            self.process = [n for n in self.model.names if n not in self.components]
+            # Without components the center of every continuous factor, coded 0.
+            self.middle = {
+                name: float(np.mean([row["coded"][name] for row in self.analysis.data]))
+                if name in self.components
+                else 0.0
+                for name in self.model.coding
+            }
             if self.level == "not_usable":
                 self._effect("模型的預測能力不足，下列數值只供參考，不可用來決定配比。", "caution")
             if self.mixture:
                 self._blending()
-            else:
+            if self.process:
                 self._factors()
+                self._blend_interactions()
                 self._interactions()
+            if not self.mixture:
                 self._stationary_point()
             self._caveats()
         else:
@@ -261,14 +275,17 @@ class Interpreter:
         return f"{text} {unit}" if unit else text
 
     def _at(self, settings: dict[str, Any]) -> np.ndarray:
-        """Predictions with the other factors at the center, averaged over categories."""
+        """Predictions with the other factors at the center, averaged over categories.
+
+        Components of a mixture stay at the average mix instead.
+        """
         size = max(len(np.atleast_1d(value)) for value in settings.values())
         full = {}
         for name in self.model.names:
             if name in settings:
                 full[name] = np.broadcast_to(np.atleast_1d(settings[name]), (size,))
             elif name in self.model.coding:
-                full[name] = np.zeros(size)
+                full[name] = np.full(size, self.middle[name])
             else:
                 # No level at all: every sum-to-zero column is 0, the average of the levels.
                 full[name] = np.full(size, None, dtype=object)
@@ -276,14 +293,14 @@ class Interpreter:
 
     def _factors(self) -> None:
         found, silent = [], []
-        for name in self.model.names:
+        for name in self.process:
             own = [name, f"{name}²", f"{name}³"]
             joint = [
                 f"{a}×{b}"
-                for a in self.model.names
-                for b in self.model.names
+                for a in self.process
+                for b in self.process
                 if a != b and name in (a, b)
-            ]
+            ] + [f"{BLEND}×{name}"]
             if not any(term in self.significant for term in own + joint):
                 silent.append(name)
                 continue
@@ -299,7 +316,8 @@ class Interpreter:
             found.append((size, text))
         found.sort(key=lambda item: -item[0])
         if found:
-            self._effect("以下依影響大小排列（其他因子固定在中心，類別因子取平均）：")
+            mix = "配方取平均，" if self.components else ""
+            self._effect(f"以下依影響大小排列（{mix}其他因子固定在中心，類別因子取平均）：")
         for _, text in found:
             self._effect(text)
         if found and self._impossible_ends():
@@ -322,8 +340,8 @@ class Interpreter:
     def _impossible_ends(self) -> bool:
         """Whether a factor cannot reach both ends with the others at their centers."""
         coded = [name for name in self.model.names if name in self.model.coding]
-        for name in coded:
-            settings = {other: np.zeros(2) for other in coded}
+        for name in set(coded) - set(self.components):
+            settings = {other: np.full(2, self.middle[other]) for other in coded}
             settings[name] = np.array(self.model.bounds[name])
             if not self.model.possible(settings).all():
                 return True
@@ -362,7 +380,7 @@ class Interpreter:
 
     def _interactions(self) -> None:
         found = []
-        names = self.model.names
+        names = self.process
         for i, a in enumerate(names):
             for b in names[i + 1 :]:
                 if f"{a}×{b}" in self.significant:
@@ -418,6 +436,41 @@ class Interpreter:
             f"{lead}{a}由 {self._actual(a, low)} 增加到 {self._actual(a, high)}，{listed}。"
         )
 
+    def _blend_interactions(self) -> None:
+        """How the effect of a process factor depends on the mix, shown for two tested mixes."""
+        rows = {tuple(r["coded"][n] for n in self.components): r for r in self.analysis.data}
+        for name in self.process:
+            if f"{BLEND}×{name}" not in self.significant:
+                continue
+            if name in self.model.coding:
+                low, high = self.model.bounds[name]
+                ends = [np.array([low, high])]
+                lead = f"{name}由 {self._actual(name, low)} 增加到 {self._actual(name, high)}，"
+            else:
+                levels = self.model.levels[name]
+                ends = [np.array([levels[0], other], dtype=object) for other in levels[1:]]
+                lead = f"{name}由{levels[0]}改為"
+            best = None
+            for end in ends:
+                changes = []
+                for mix, row in rows.items():
+                    fixed = {n: np.array([x]) for n, x in zip(self.components, mix, strict=True)}
+                    first, last = self._at(fixed | {name: end})
+                    changes.append((float(last - first), row["actual"]))
+                least = min(changes, key=lambda c: c[0])
+                most = max(changes, key=lambda c: c[0])
+                spread = most[0] - least[0]
+                if best is None or spread > best[0]:
+                    label = "" if name in self.model.coding else f"{end[1]}，"
+                    best = spread, label, (least, most)
+            assert best is not None
+            listed = "；".join(
+                f"配方（{'、'.join(f'{n} {_num(actual[n])}' for n in self.components)}）"
+                f"預測值{'提高' if change >= 0 else '降低'} {_num(abs(change))}"
+                for change, actual in best[2]
+            )
+            self._effect(f"{name}的影響隨配方不同，不能分開決定：{lead}{best[1]}{listed}。")
+
     def _stationary_point(self) -> None:
         point = self.result.get("canonical")
         if not point:
@@ -442,16 +495,23 @@ class Interpreter:
         pure = {
             row["term"]: row["estimate"]
             for row in self.result["coefficients"]
-            if row["term"] in self.model.names
+            if row["term"] in self.components
         }
         if LINEAR_BLENDING in self.significant:
             high, low = max(pure, key=pure.get), min(pure, key=pure.get)
             self._effect(
                 f"成分比例會影響結果。各成分的單獨貢獻以{high}最高、{low}最低"
-                "（其他成分取最少用量時的推估值）。"
+                "（其他成分取最少用量"
+                + ("、其他因子在中心" if self.process else "")
+                + "時的推估值）。"
             )
         estimates = {row["term"]: row["estimate"] for row in self.result["coefficients"]}
-        blends = [term for term in self.significant if term != LINEAR_BLENDING]
+        products = {
+            "×".join(chosen)
+            for size in (2, 3)
+            for chosen in combinations(self.components, size)
+        }
+        blends = [term for term in self.significant if term in products]
         for sign, word in ((1, "高於"), (-1, "低於")):
             if group := [term for term in blends if estimates[term] * sign > 0]:
                 self._effect(f"{'、'.join(group)}：混合後的預測值{word}按比例平均。")

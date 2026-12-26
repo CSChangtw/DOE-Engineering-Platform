@@ -63,6 +63,12 @@ export interface Factor extends FactorSpec {
   factor_id: string
 }
 
+/** `components` is given only when other factors take part. */
+export interface Mixture {
+  total: number
+  components?: string[]
+}
+
 /** low <= sum of multiplier × factor <= high */
 export interface ConstraintSpec {
   terms: Record<string, number>
@@ -143,7 +149,7 @@ export interface DesignPreview {
     array?: string
     columns?: Record<string, number>
     /** D06 */
-    mixture?: { total: number }
+    mixture?: Mixture
     model?: string
     /** D04, D05, D07 and D08 */
     suggested_model?: ModelChoice
@@ -318,7 +324,7 @@ export interface Analysis extends AnalysisSummary {
     coding: Record<string, { center: number; unit: number }>
     /** Absent in analyses made before actual proportions could be recorded. */
     measured_batches?: number
-    mixture?: { total: number }
+    mixture?: Mixture
     constraints?: (ConstraintSpec & { label: string })[]
     /** Quadratic models; null when each category has its own surface. */
     canonical?: {
