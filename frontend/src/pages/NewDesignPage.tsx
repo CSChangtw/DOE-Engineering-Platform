@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import {
   ApiError,
   get,
@@ -9,8 +9,10 @@ import {
   type DesignRequest,
   type Factor,
   type Project,
+  type Recommendation,
 } from '../api'
 import { DesignDetails } from '../components/DesignDetails'
+import { MethodAdvisor } from '../components/MethodAdvisor'
 import { RunTable } from '../components/RunTable'
 import { Card, ErrorBox, Field, Loading, Warnings } from '../components/ui'
 import { METHOD_NAMES, MODELS, parseNumber, roman } from '../format'
@@ -117,6 +119,39 @@ function buildOptions(method: string, form: typeof DEFAULTS, factorCount: number
   return options
 }
 
+/** The form filled in with a recommended design's options. */
+function formFrom(method: string, options: Record<string, unknown>): typeof DEFAULTS {
+  const form = { ...DEFAULTS }
+  const text = (name: string, fallback: string) => (name in options ? String(options[name]) : fallback)
+  form.replicates = text('replicates', form.replicates)
+  if (method in form.center) form.center = { ...form.center, [method]: text('center_points', form.center[method]) }
+  if (method === 'D04') form.order = text('order', form.order)
+  if (method === 'D05') {
+    form.polynomial = text('model', form.polynomial)
+    form.polynomialInteractions = options.interactions !== false
+    form.criterion = text('criterion', form.criterion)
+    form.runs = text('runs', '')
+    form.repeats = text('repeats', form.repeats)
+  }
+  if (method === 'D06') {
+    form.mixture = text('design', form.mixture)
+    form.degree = text('degree', form.degree)
+    form.total = text('total', form.total)
+    form.model = text('model', form.model)
+  }
+  if (method === 'D07') form.uniformRuns = text('runs', '')
+  if (method === 'D08') {
+    form.stage = text('stage', form.stage)
+    form.surfaceCenter = text('center_points', '')
+  }
+  if (method === 'D10') {
+    form.alpha = text('alpha', form.alpha)
+    form.scaling = text('scaling', form.scaling)
+    form.fraction = text('fraction', form.fraction)
+  }
+  return form
+}
+
 export function NewDesignPage({ id }: { id: string }) {
   const { data, error } = useLoad(id, async () => {
     const [project, factors, catalog] = await Promise.all([
@@ -131,6 +166,8 @@ export function NewDesignPage({ id }: { id: string }) {
   const [form, setForm] = useState(DEFAULTS)
   const [preview, setPreview] = useState<{ request: DesignRequest; result: DesignPreview }>()
   const action = useAction()
+  // Set when a recommendation is adopted: its preview appears far below the button.
+  const reveal = useRef(false)
   if (!data) return <Loading error={error} />
   const mixtures = data.factors.filter((factor) => factor.type === 'mixture')
   // Components suit only mixture designs, and other factors only the other designs.
@@ -145,18 +182,28 @@ export function NewDesignPage({ id }: { id: string }) {
     setPreview(undefined)
   }
 
-  async function generate() {
+  const factors = selected.map(({ factor_id: _, ...factor }) => factor)
+
+  async function generate(method: string, form: typeof DEFAULTS) {
     setPreview(undefined)
     const request: DesignRequest = {
       project_id: id,
       method,
-      factors: selected.map(({ factor_id: _, ...factor }) => factor),
+      factors,
       design_options: buildOptions(method, form, selected.length),
     }
     const result = await post<DesignPreview>('designs/preview', request)
     // Keep the seed, so that what is saved is exactly what was previewed.
     if (result.random_seed !== null) request.design_options.random_seed = result.random_seed
     setPreview({ request, result })
+  }
+
+  function adopt(choice: Recommendation) {
+    const filled = formFrom(choice.method_id, choice.design_options)
+    setMethod(choice.method_id)
+    setForm(filled)
+    reveal.current = true
+    void action.run(() => generate(choice.method_id, filled))
   }
 
   async function save() {
@@ -174,7 +221,7 @@ export function NewDesignPage({ id }: { id: string }) {
       <form
         onSubmit={(event) => {
           event.preventDefault()
-          void action.run(generate)
+          void action.run(() => generate(method, form))
         }}
       >
         <Card title="1. 選擇因子">
@@ -204,6 +251,13 @@ export function NewDesignPage({ id }: { id: string }) {
           ))}
         </Card>
         <Card title="2. 選擇方法" note={HINTS[method]}>
+          <MethodAdvisor
+            key={selected.map((factor) => factor.factor_id).join()}
+            projectId={id}
+            factors={factors}
+            busy={action.busy}
+            onUse={adopt}
+          />
           <div className="form">
             <Field label="設計方法">
               <select
@@ -471,26 +525,35 @@ export function NewDesignPage({ id }: { id: string }) {
           <ErrorBox error={action.error} />
         </Card>
       </form>
-      {preview && (
-        <Card
-          title={`3. 確認設計：共 ${preview.result.design_size} 次試驗`}
-          note={
-            diagnostics &&
-            `${MODELS[diagnostics.model]}模型${preview.result.details.suggested_model?.include_interactions === false ? '（不含交互作用）' : ''}的殘差自由度 ${diagnostics.residual_df}，其中失適性 ${diagnostics.lack_of_fit_df}、純誤差 ${diagnostics.pure_error_df}。`
+      <div
+        ref={(node) => {
+          if (node && preview && reveal.current) {
+            reveal.current = false
+            node.scrollIntoView()
           }
-        >
-          <Warnings items={preview.result.warnings} />
-          <DesignDetails details={preview.result.details} />
-          <h3>試驗組合</h3>
-          <RunTable runs={preview.result.design_matrix} factors={preview.request.factors} />
-          <div className="actions">
-            <button className="primary" disabled={action.busy} onClick={() => void action.run(save)}>
-              確認並保存設計
-            </button>
-            <span className="note">保存後不能修改或刪除。</span>
-          </div>
-        </Card>
-      )}
+        }}
+      >
+        {preview && (
+          <Card
+            title={`3. 確認設計：共 ${preview.result.design_size} 次試驗`}
+            note={
+              diagnostics &&
+              `${MODELS[diagnostics.model]}模型${preview.result.details.suggested_model?.include_interactions === false ? '（不含交互作用）' : ''}的殘差自由度 ${diagnostics.residual_df}，其中失適性 ${diagnostics.lack_of_fit_df}、純誤差 ${diagnostics.pure_error_df}。`
+            }
+          >
+            <Warnings items={preview.result.warnings} />
+            <DesignDetails details={preview.result.details} />
+            <h3>試驗組合</h3>
+            <RunTable runs={preview.result.design_matrix} factors={preview.request.factors} />
+            <div className="actions">
+              <button className="primary" disabled={action.busy} onClick={() => void action.run(save)}>
+                確認並保存設計
+              </button>
+              <span className="note">保存後不能修改或刪除。</span>
+            </div>
+          </Card>
+        )}
+      </div>
     </>
   )
 }

@@ -10,6 +10,7 @@
 | DELETE | `/projects/{project_id}/factors/{factor_id}` | 刪除因子，不影響既有設計 |
 | GET | `/doe/methods` | 十種方法及可用狀態 |
 | GET | `/doe/catalog` | 部分因子的規模與可用的直交表 |
+| POST | `/doe/recommend` | 依研究目的推薦方法，不保存；見 [RECOMMENDATION.md](RECOMMENDATION.md) |
 | POST | `/designs/preview` | 產生但不保存；以回傳的 `random_seed` 保存可得到相同設計 |
 | POST | `/designs` | 產生並保存設計 |
 | GET | `/designs?project_id=…` | 列出專案的設計（不含矩陣） |
