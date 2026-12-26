@@ -1,7 +1,7 @@
 ---
 id: S13
 name: model-validation
-version: 1.0.0
+version: 1.1.0
 category: validation
 engine: app.statistics.regression
 description: 判斷模型能否用來預測：失適性、殘差、交叉驗證與確認試驗。要採用模型、進行最佳化之前，或使用者問「準不準」時使用。
@@ -22,7 +22,17 @@ description: 判斷模型能否用來預測：失適性、殘差、交叉驗證�
 7. **確認試驗**：以模型沒用過的條件或建議配比重新拌和。這是最有力的證據。
 
 # 確認試驗
-- 由使用者在最佳化頁登錄，AI 不能代為建立。結果列在 get_design 的 `confirmations`。
+1. 先用 get_design 查 `confirmations`，已有的不要重複建立。
+2. 沒有時用 propose_confirmation 建立；應在知道實測結果之前建立。預定配比不好配料時，先用 predict_settings 檢查調整後的配比，再填入 `settings`。
+3. 使用者提供實測值後，用 propose_confirmation_values 整理成提案，每個量測項目一個提案。
+   - 只能原樣填入使用者寫出的數值。單位要與分析相同；不同時請使用者換算後重新提供，不可自行換算。
+   - 先弄清楚哪些試體屬於同一盤。同一盤用同一個 `batch`、不同 `specimen`；沒有說明就要問，不可假設每個數值都是獨立拌次。
+   - 只有每盤平均時，`specimen` 填「平均」，並說明無法看出試體間的變異。
+   - 有缺漏就留空，不可補值。明顯異常的數值照填，並提醒使用者查核。
+4. 實際配比與預定不同時，另用 propose_confirmation_mixes 登錄。
+5. 登錄後用 get_confirmation 看判定。更正已登錄的數據，請使用者在確認試驗頁操作。
+
+判讀：
 - 平均落在預測區間內，只代表結果與模型相符，不證明模型在整個範圍都正確。
 - 不符時依序檢查：拌和與試驗過程、實際配比、材料批次、模型形式（交互作用或曲率）。不可為了相符而排除數據。
 

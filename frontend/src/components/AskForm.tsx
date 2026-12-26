@@ -25,7 +25,7 @@ export function AskForm(props: { label: string; disabled?: boolean; onAsk: (mess
       </div>
       <ErrorBox error={action.error} />
       <p className="note">
-        送出後，您輸入的內容，以及此專案的因子、設計與分析結果，會傳送到外部 AI 服務（Anthropic）。不會傳送人員姓名與個別試體的量測值。請勿輸入機密資料。
+        送出後，您輸入的內容，以及此專案的因子、設計與分析結果，會傳送到外部 AI 服務（Anthropic）。平台不會自動附上人員姓名與個別試體的量測值。請勿輸入機密資料。
       </p>
     </form>
   )

@@ -1,7 +1,7 @@
 ---
 id: S14
 name: optimization
-version: 1.0.0
+version: 1.1.0
 category: optimization
 engine: app.services.optimization
 description: 設定單目標或多目標最佳化、解讀建議配比並提醒做確認試驗。已有分析結果且要找最佳條件時使用。
@@ -24,4 +24,4 @@ description: 設定單目標或多目標最佳化、解讀建議配比並提醒�
 2. `batch_interval` 是單一新拌次的範圍；預測值剛好壓在規格上時，約有一半的拌次不合格。
 3. 說明目標之間的取捨，以及是否落在試驗範圍邊緣。
 4. 需要好配料的數字時，用 predict_settings 檢查調整後的配比。
-5. 提醒以建議配比重新拌和做確認試驗；通過之前不可稱為已驗證。
+5. 提醒以建議配比重新拌和做確認試驗；通過之前不可稱為已驗證。使用者要進行時，載入 model-validation，用 propose_confirmation 建立。

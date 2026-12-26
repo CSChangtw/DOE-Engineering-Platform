@@ -21,10 +21,12 @@
     "1.0.0": "e7e2d76fb440afed"
   },
   "model-validation": {
-    "1.0.0": "2120a1f70d322d50"
+    "1.0.0": "2120a1f70d322d50",
+    "1.1.0": "6737620b3a1d1be9"
   },
   "optimization": {
-    "1.0.0": "2bc5f33aa5c5b11e"
+    "1.0.0": "2bc5f33aa5c5b11e",
+    "1.1.0": "faf1e896a400cf0a"
   },
   "orthogonal-regression": {
     "1.0.0": "76148f42a91dc4ba"
