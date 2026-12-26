@@ -4,10 +4,10 @@ from typing import Any
 from sqlalchemy import JSON, DateTime, ForeignKey, String
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.db.base import Base, utc_now
+from app.db.base import Base, CreatedBy, utc_now
 
 
-class Analysis(Base):
+class Analysis(CreatedBy, Base):
     """A finished analysis with the data it used. It is never updated."""
 
     __tablename__ = "analyses"

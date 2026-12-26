@@ -2,7 +2,7 @@ import { get, type Analysis, type AnovaRow, type Design, type TestResult } from 
 import { DiagnosticCharts, EffectsChart } from '../components/AnalysisCharts'
 import { SurfaceCard } from '../components/SurfaceCard'
 import { Card, Loading, Tile, Warnings } from '../components/ui'
-import { age, date, num, pValue } from '../format'
+import { age, by, date, num, pValue } from '../format'
 import { useLoad } from '../hooks'
 
 function AnovaTable({ analysis }: { analysis: Analysis }) {
@@ -168,6 +168,7 @@ export function AnalysisPage({ id }: { id: string }) {
         {model.include_interactions ? '，含二因子交互作用' : '，不含交互作用'}
         {analysis.result.measured_batches ? `；${analysis.result.measured_batches} 個拌次使用實際配比` : ''}；分析於{' '}
         {date(analysis.created_at)}
+        {by(analysis.created_by)}
       </p>
       <div className="tiles">
         <Tile label="獨立拌次" value={String(summary.observations)} hint={`試體 ${descriptive.specimens} 個`} />

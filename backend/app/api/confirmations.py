@@ -44,6 +44,7 @@ def _summary_fields(row: Confirmation) -> dict[str, Any]:
         "optimization_id": public_id(Optimization, row.optimization_id),
         "design_id": public_id(Design, row.design_id),
         "created_at": as_utc(row.created_at),
+        "created_by": row.author,
         "settings": row.planned["settings"],
         "planned_batches": row.batches,
     }
@@ -65,6 +66,7 @@ def _read(session: SessionDep, row: Confirmation) -> ConfirmationRead:
                 correction_reason=mix.correction_reason,
                 superseded=mix.id not in mixes,
                 created_at=as_utc(mix.created_at),
+                created_by=mix.author,
             )
             for mix in row.mixes
         ],
@@ -79,6 +81,7 @@ def _read(session: SessionDep, row: Confirmation) -> ConfirmationRead:
                 correction_reason=value.correction_reason,
                 superseded=value.id not in values,
                 created_at=as_utc(value.created_at),
+                created_by=value.author,
             )
             for value in row.values
         ],

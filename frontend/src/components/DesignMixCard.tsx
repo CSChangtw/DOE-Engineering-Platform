@@ -38,10 +38,11 @@ export function DesignMixCard({ design, datasets }: { design: Design; datasets: 
         <Loading error={mixes.error} />
       ) : (
         <details open={saved !== undefined}>
-          <summary>登錄實際配比（已登錄 {mixes.data.length} 個拌次）</summary>
+          <summary>{design.role === 'viewer' ? '查看' : '登錄'}實際配比（已登錄 {mixes.data.length} 個拌次）</summary>
           <MixGrid
             factors={design.factors}
             targets={targets()}
+            readOnly={design.role === 'viewer'}
             onSave={async (rows, reason) => {
               const result = await post<{ imported: number; warnings: string[] }>('mixes/import', {
                 design_id: id,

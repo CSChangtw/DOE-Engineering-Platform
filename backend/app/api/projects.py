@@ -1,5 +1,5 @@
 from fastapi import APIRouter
-from sqlalchemy import select
+from sqlalchemy import literal, select
 from sqlalchemy.exc import IntegrityError
 
 from app.api.deps import Limit, Offset, SessionDep
@@ -7,19 +7,21 @@ from app.api.ids import get_by_public_id, public_id
 from app.doe_engine.errors import DOEError
 from app.doe_engine.factors import parse_continuous
 from app.doe_engine.full_factorial import factor_levels
-from app.models import Factor, FactorLevel, Project
+from app.models import Factor, FactorLevel, Project, ProjectMember
 from app.schemas.factor import FactorCreate, FactorRead
 from app.schemas.project import ProjectCreate, ProjectRead
 
 router = APIRouter(prefix="/projects")
 
 
-def _project_read(project: Project) -> ProjectRead:
+def _project_read(project: Project, role: str) -> ProjectRead:
     return ProjectRead(
         project_id=public_id(Project, project.id),
         name=project.name,
         description=project.description,
         domain=project.domain,
+        role=role,
+        created_by=project.author,
     )
 
 
@@ -58,19 +60,33 @@ def _check_factor(body: FactorCreate) -> None:
 def create_project(body: ProjectCreate, session: SessionDep) -> ProjectRead:
     project = Project(**body.model_dump())
     session.add(project)
+    session.flush()
+    actor = session.info["actor"]
+    session.add(ProjectMember(project_id=project.id, user_id=actor.user_id, role="owner"))
     session.commit()
-    return _project_read(project)
+    return _project_read(project, "owner")
 
 
 @router.get("", tags=["projects"])
 def list_projects(session: SessionDep, limit: Limit = 50, offset: Offset = 0) -> list[ProjectRead]:
-    query = select(Project).order_by(Project.id).limit(limit).offset(offset)
-    return [_project_read(project) for project in session.scalars(query)]
+    """The user's projects; administrators see all."""
+    actor = session.info["actor"]
+    if actor.is_admin:
+        query = select(Project, literal("owner"))
+    else:
+        query = (
+            select(Project, ProjectMember.role)
+            .join(ProjectMember, ProjectMember.project_id == Project.id)
+            .where(ProjectMember.user_id == actor.user_id)
+        )
+    rows = session.execute(query.order_by(Project.id).limit(limit).offset(offset))
+    return [_project_read(project, role) for project, role in rows]
 
 
 @router.get("/{project_id}", tags=["projects"])
 def get_project(project_id: str, session: SessionDep) -> ProjectRead:
-    return _project_read(get_by_public_id(session, Project, project_id))
+    project = get_by_public_id(session, Project, project_id)
+    return _project_read(project, session.info["project_role"])
 
 
 @router.post("/{project_id}/factors", status_code=201, tags=["factors"])

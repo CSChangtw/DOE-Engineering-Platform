@@ -2,6 +2,7 @@ from fastapi import APIRouter
 
 from app.api import (
     analysis,
+    auth,
     confirmations,
     designs,
     experiments,
@@ -9,10 +10,13 @@ from app.api import (
     optimization,
     projects,
     responses,
+    users,
 )
 from app.doe_engine.registry import list_methods
 
 router = APIRouter()
+router.include_router(auth.router)
+router.include_router(users.router)
 router.include_router(projects.router)
 router.include_router(designs.router)
 router.include_router(experiments.router)

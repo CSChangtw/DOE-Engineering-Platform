@@ -14,7 +14,7 @@ import {
 import { ConfirmationList } from '../components/ConfirmationList'
 import { ParetoCard } from '../components/ParetoCard'
 import { Card, ErrorBox, Field, Loading, Tile, Warnings } from '../components/ui'
-import { date, GOALS, interval, num, parseNumber, withUnit } from '../format'
+import { by, date, GOALS, interval, num, parseNumber, withUnit } from '../format'
 import { go, useAction, useLoad } from '../hooks'
 
 /** Start a confirmation test at the given settings, or at the solution when omitted. */
@@ -149,11 +149,13 @@ function TryCard({ optimization, design }: { optimization: Optimization; design:
               : '不符合部分要求。'}
           </p>
           <CriteriaTable solution={result} batches={request.confirmation_batches} />
-          <ConfirmButton
-            id={optimization.optimization_id}
-            label="以此配比建立確認試驗"
-            settings={result.settings}
-          />
+          {design.role !== 'viewer' && (
+            <ConfirmButton
+              id={optimization.optimization_id}
+              label="以此配比建立確認試驗"
+              settings={result.settings}
+            />
+          )}
         </>
       )}
     </Card>
@@ -183,6 +185,7 @@ export function OptimizationPage({ id }: { id: string }) {
       <h1>最佳化結果</h1>
       <p className="note">
         {solution.criteria.map((item) => item.name).join('、')}；計算於 {date(optimization.created_at)}
+        {by(optimization.created_by)}
       </p>
       <div className="tiles">
         {Object.entries(solution.settings).map(([name, value]) => (
@@ -200,16 +203,18 @@ export function OptimizationPage({ id }: { id: string }) {
         note="這是模型預測值，不是實測值。採用前請以建議配比做確認試驗，各拌次平均值應落在預測區間內。"
       >
         <CriteriaTable solution={solution} batches={batches} />
-        <ConfirmButton id={id} label="以建議配比建立確認試驗" />
+        {design.role !== 'viewer' && <ConfirmButton id={id} label="以建議配比建立確認試驗" />}
       </Card>
       <TryCard optimization={optimization} design={design} />
       {optimization.pareto.length > 1 && <ParetoCard optimization={optimization} />}
       <ConfirmationList items={confirmations} />
-      <div className="actions">
-        <a className="button" href={`#/designs/${design.design_id}/optimize`}>
-          調整要求再計算
-        </a>
-      </div>
+      {design.role !== 'viewer' && (
+        <div className="actions">
+          <a className="button" href={`#/designs/${design.design_id}/optimize`}>
+            調整要求再計算
+          </a>
+        </div>
+      )}
     </>
   )
 }

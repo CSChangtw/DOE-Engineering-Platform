@@ -3,7 +3,15 @@
 body { margin: 0; font-family: system-ui, -apple-system, "Noto Sans TC", sans-serif; background: var(--page); color: var(--ink); line-height: 1.55; }
 a { color: var(--accent); }
 .top { background: var(--navy); padding: 14px 20px; }
+.top { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; justify-content: space-between; }
 .top a { color: #fff; font-weight: 650; text-decoration: none; }
+.menu { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; font-size: 14px; }
+.menu a { font-weight: 400; }
+.narrow { max-width: 560px; margin-inline: auto; }
+.overlay { position: fixed; inset: 0; z-index: 10; overflow: auto; padding: 60px 16px; background: rgb(22 50 79 / .55); }
+.row { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+select.small { width: auto; padding: 3px 6px; font-size: 14px; }
+pre { background: var(--page); border-radius: 8px; padding: 10px 12px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; }
 main { max-width: 1080px; margin: 0 auto; padding: 20px 16px 60px; }
 h1 { font-size: 26px; margin: 4px 0 2px; overflow-wrap: anywhere; }
 h2 { font-size: 18px; margin: 0 0 8px; }

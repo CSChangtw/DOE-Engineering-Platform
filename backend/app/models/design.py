@@ -4,10 +4,10 @@ from typing import Any
 from sqlalchemy import JSON, DateTime, ForeignKey, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.db.base import Base, utc_now
+from app.db.base import Base, CreatedBy, utc_now
 
 
-class Design(Base):
+class Design(CreatedBy, Base):
     """A generated design. It is never updated: a change means a new design."""
 
     __tablename__ = "designs"

@@ -42,6 +42,17 @@ export const CONFIRMATION_STATUS: Record<ConfirmationStatus, string> = {
   not_confirmed: '確認未通過',
 }
 
+/** Project and system roles share no names, except that both appear in the audit trail. */
+export const ROLES: Record<string, string> = {
+  owner: '負責人',
+  editor: '編輯者',
+  viewer: '檢視者',
+  admin: '系統管理員',
+  member: '一般使用者',
+}
+
+export const by = (name: string | null) => (name ? `；${name}` : '')
+
 export const interval = (range: [number, number] | null) =>
   range ? `${num(range[0])} 至 ${num(range[1])}` : '—'
 

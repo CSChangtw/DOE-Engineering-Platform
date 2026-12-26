@@ -1,7 +1,8 @@
 import { get, getAll, remove, type DesignSummary, type Factor, type Project } from '../api'
+import { MembersCard } from '../components/MembersCard'
 import { FactorForm } from '../components/FactorForm'
 import { Card, ErrorBox, Loading } from '../components/ui'
-import { date, METHOD_NAMES } from '../format'
+import { by, date, METHOD_NAMES } from '../format'
 import { useAction, useLoad } from '../hooks'
 
 export function describeFactor(factor: Factor): string {
@@ -25,6 +26,7 @@ export function ProjectPage({ id }: { id: string }) {
   const action = useAction()
   if (!data) return <Loading error={error} />
   const { project, factors, designs } = data
+  const canEdit = project.role !== 'viewer'
 
   return (
     <>
@@ -44,7 +46,7 @@ export function ProjectPage({ id }: { id: string }) {
                   {factor.unit && `（${factor.unit}）`}
                   <small>{describeFactor(factor)}</small>
                 </div>
-                <button
+                {canEdit && <button
                   className="small"
                   disabled={action.busy}
                   onClick={() => {
@@ -56,14 +58,18 @@ export function ProjectPage({ id }: { id: string }) {
                   }}
                 >
                   刪除
-                </button>
+                </button>}
               </li>
             ))}
           </ul>
         )}
         <ErrorBox error={action.error} />
-        <h3>新增因子</h3>
-        <FactorForm projectId={id} onAdded={() => void reload()} />
+        {canEdit && (
+          <>
+            <h3>新增因子</h3>
+            <FactorForm projectId={id} onAdded={() => void reload()} />
+          </>
+        )}
       </Card>
 
       <Card title="實驗設計">
@@ -77,14 +83,14 @@ export function ProjectPage({ id }: { id: string }) {
                   <a href={`#/designs/${design.design_id}`}>
                     {METHOD_NAMES[design.method_id]}（{design.design_size} 次試驗）
                   </a>
-                  <small>{date(design.created_at)}</small>
+                  <small>{date(design.created_at)}{by(design.created_by)}</small>
                 </div>
                 <small>{design.design_id}</small>
               </li>
             ))}
           </ul>
         )}
-        {factors.length > 0 && (
+        {canEdit && factors.length > 0 && (
           <div className="actions">
             <a className="button primary" href={`#/projects/${id}/new-design`}>
               產生新設計
@@ -92,6 +98,7 @@ export function ProjectPage({ id }: { id: string }) {
           </div>
         )}
       </Card>
+      <MembersCard projectId={id} role={project.role} />
     </>
   )
 }

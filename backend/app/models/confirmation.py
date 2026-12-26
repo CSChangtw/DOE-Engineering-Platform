@@ -9,10 +9,10 @@ from typing import Any
 from sqlalchemy import JSON, DateTime, ForeignKey, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.db.base import Base, append_only, utc_now
+from app.db.base import Base, CreatedBy, append_only, utc_now
 
 
-class Confirmation(Base):
+class Confirmation(CreatedBy, Base):
     """The plan, with predictions frozen before any result is entered."""
 
     __tablename__ = "confirmations"
@@ -28,7 +28,7 @@ class Confirmation(Base):
     values: Mapped[list["ConfirmationValue"]] = relationship(order_by="ConfirmationValue.id")
 
 
-class ConfirmationMix(Base):
+class ConfirmationMix(CreatedBy, Base):
     """Actual proportions of one confirmation batch."""
 
     __tablename__ = "confirmation_mixes"
@@ -43,7 +43,7 @@ class ConfirmationMix(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
 
 
-class ConfirmationValue(Base):
+class ConfirmationValue(CreatedBy, Base):
     """One measured value; name, age and unit are those of the analysis."""
 
     __tablename__ = "confirmation_values"

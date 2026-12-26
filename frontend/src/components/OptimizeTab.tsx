@@ -13,7 +13,7 @@ import {
   type Optimization,
   type OptimizationSummary,
 } from '../api'
-import { age, date, GOALS, parseNumber, withUnit } from '../format'
+import { age, by, date, GOALS, parseNumber, withUnit } from '../format'
 import { go, useAction, useLoad } from '../hooks'
 import type { Dataset } from '../measurements'
 import { ConfirmationList } from './ConfirmationList'
@@ -93,7 +93,7 @@ export function OptimizeTab({ design, datasets }: { design: Design; datasets: Da
   const { analyses, past, previous, confirmations } = loaded.data
   return (
     <>
-      <Card
+      {design.role !== 'viewer' && <Card
         title="尋找最佳配比"
         note="在試驗過的範圍內，依各項目的要求找出整體最好的組合。沒有達到最低要求的組合不會被採用。"
       >
@@ -104,7 +104,7 @@ export function OptimizeTab({ design, datasets }: { design: Design; datasets: Da
         ) : (
           <OptimizeForm design={design} datasets={datasets} analyses={analyses} previous={previous} />
         )}
-      </Card>
+      </Card>}
       <Card title="最佳化紀錄">
         {past.length === 0 ? (
           <p className="note">還沒有最佳化。</p>
@@ -114,7 +114,7 @@ export function OptimizeTab({ design, datasets }: { design: Design; datasets: Da
               <li key={item.optimization_id}>
                 <div>
                   <a href={`#/optimization/${item.optimization_id}`}>{item.criteria.join('、')}</a>
-                  <small>{date(item.created_at)}</small>
+                  <small>{date(item.created_at)}{by(item.created_by)}</small>
                 </div>
                 <small>{item.optimization_id}</small>
               </li>

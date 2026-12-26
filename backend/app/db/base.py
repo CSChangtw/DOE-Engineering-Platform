@@ -1,11 +1,27 @@
 from datetime import UTC, datetime
 
-from sqlalchemy import event
-from sqlalchemy.orm import DeclarativeBase
+from sqlalchemy import ForeignKey, event
+from sqlalchemy.orm import DeclarativeBase, Mapped, declared_attr, mapped_column, relationship
 
 
 class Base(DeclarativeBase):
     pass
+
+
+class CreatedBy:
+    """Records who created a row; filled in by app.db.audit. Null for older rows."""
+
+    @declared_attr
+    def created_by_id(cls) -> Mapped[int | None]:
+        return mapped_column(ForeignKey("users.id"))
+
+    @declared_attr
+    def created_by(cls) -> Mapped["User | None"]:  # noqa: F821
+        return relationship("User")
+
+    @property
+    def author(self) -> str | None:
+        return self.created_by.display_name if self.created_by else None
 
 
 def utc_now() -> datetime:
