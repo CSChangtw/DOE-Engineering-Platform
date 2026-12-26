@@ -19,8 +19,9 @@ from app.api.ids import get_by_public_id, public_id
 from app.api.outdated import outdated_notes
 from app.doe_engine.constraints import parse_constraint
 from app.doe_engine.errors import DOEError
-from app.doe_engine.registry import METHODS, resolve_method
+from app.doe_engine.registry import resolve_method
 from app.models import Analysis, Design, Factor, Optimization, Project
+from app.reporting.content import METHODS
 from app.schemas.analysis import AnalysisCreate, ModelSpec
 from app.schemas.base import RequestModel
 from app.schemas.constraint import ConstraintCreate

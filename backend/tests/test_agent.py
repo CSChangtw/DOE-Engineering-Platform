@@ -103,7 +103,7 @@ def test_from_question_to_saved_design(client, project, ai):
     task = decide(client, task, proposal)  # the assistant goes on by itself
     assert [f["name"] for f in ok(client.get(f"projects/{project}/factors"))] == ["水膠比", "爐石粉"]
     proposal = actions(task)[-1]
-    assert proposal["status"] == "pending" and "13 次試驗" in proposal["summary"]
+    assert "建立中央合成設計（CCD）：13 次試驗" in proposal["summary"]
     assert ok(client.get(f"designs?project_id={project}")) == []
 
     task = decide(client, task, proposal)
