@@ -46,6 +46,10 @@ POST /analysis
 - 交叉驗證為逐一排除一個拌次。設計有重複點時，相同條件的其他拌次仍在模型中，因此對全新條件的預測能力可能較樂觀。
 - 診斷含 Shapiro-Wilk 常態性、Breusch-Pagan 等變異性、槓桿值、標準化殘差與 Cook 距離；`diagnostics.observations` 的順序與 `data` 相同。樣本少時這些檢定的檢出力很低，不顯著不代表假設成立。
 
+## 結果解讀
+
+`GET /analysis/{analysis_id}/interpretation` 以固定規則產生白話解讀，見 [INTERPRETATION.md](INTERPRETATION.md)。
+
 ## 駐點與最陡路徑
 
 - 二次模型的 `result.canonical`：曲面斜率為零的位置、預測值、特徵值與主軸方向。`nature` 為 `maximum`、`minimum` 或 `saddle`；`inside` 為 false 時位於試驗範圍外；`ridge` 表示最小特徵值不到最大者的 5%。

@@ -1,5 +1,6 @@
-import { get, type Analysis, type AnovaRow, type Design, type TestResult } from '../api'
+import { get, type Analysis, type AnovaRow, type Design, type Interpretation, type TestResult } from '../api'
 import { DiagnosticCharts, EffectsChart } from '../components/AnalysisCharts'
+import { InterpretationCard } from '../components/InterpretationCard'
 import { SurfaceCard } from '../components/SurfaceCard'
 import { PathCard, StationaryCard } from '../components/SurfaceReading'
 import { Card, Loading, Tile, Warnings } from '../components/ui'
@@ -147,11 +148,14 @@ function testLine(name: string, test: TestResult | null, concern: string): strin
 
 export function AnalysisPage({ id }: { id: string }) {
   const { data, error } = useLoad(id, async () => {
-    const analysis = await get<Analysis>(`analysis/${id}`)
-    return { analysis, design: await get<Design>(`designs/${analysis.design_id}`) }
+    const [analysis, reading] = await Promise.all([
+      get<Analysis>(`analysis/${id}`),
+      get<Interpretation>(`analysis/${id}/interpretation`),
+    ])
+    return { analysis, reading, design: await get<Design>(`designs/${analysis.design_id}`) }
   })
   if (!data) return <Loading error={error} />
-  const { analysis, design } = data
+  const { analysis, reading, design } = data
   const { summary, descriptive, coding, diagnostics, cross_validation: cv } = analysis.result
   const model = analysis.request.model
   const coded = Object.keys(coding)
@@ -183,6 +187,7 @@ export function AnalysisPage({ id }: { id: string }) {
         <Tile label="預測 R²" value={num(cv.predicted_r2, 3)} hint="逐一排除拌次驗證" />
         <Tile label="模型標準誤" value={num(summary.rmse, 3)} hint={`平均值 ${num(descriptive.mean)}`} />
       </div>
+      <InterpretationCard reading={reading} />
       <Warnings items={analysis.result.warnings} />
       <Card
         title="變異數分析（ANOVA）"

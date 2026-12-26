@@ -67,6 +67,22 @@ class AnalysisRead(AnalysisSummary):
     result: dict[str, Any]
 
 
+class Point(BaseModel):
+    kind: Literal["good", "info", "caution", "problem"]
+    text: str
+
+
+class InterpretationRead(BaseModel):
+    """Written by fixed rules from the stored result; nothing is refitted or stored."""
+
+    rules_version: str
+    level: Literal["usable", "caution", "not_usable", "unknown"]
+    verdict: str
+    reliability: list[Point]
+    effects: list[Point]
+    next_steps: list[str]
+
+
 class SurfaceRequest(RequestModel):
     x: str = Field(description="橫軸的連續因子")
     y: str = Field(description="縱軸的連續因子")
