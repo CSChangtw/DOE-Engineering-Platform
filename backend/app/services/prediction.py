@@ -11,7 +11,7 @@ from app.models import Analysis
 GRID = 61
 
 
-def _basis(name: str, categorical: bool, values: np.ndarray, levels: list[str]) -> list[np.ndarray]:
+def _basis(categorical: bool, values: np.ndarray, levels: list[Any]) -> list[np.ndarray]:
     """Main-effect columns, in the coding and order used by the fitted model."""
     if not categorical:
         return [values.astype(float)]
@@ -19,42 +19,90 @@ def _basis(name: str, categorical: bool, values: np.ndarray, levels: list[str]) 
     return [(values == level).astype(float) - last for level in levels[:-1]]
 
 
-def predict(analysis: Analysis, settings: dict[str, np.ndarray]) -> np.ndarray:
-    """Predict from coded continuous and labelled categorical settings (all the same length).
+class FittedModel:
+    """The regression model of a stored analysis.
 
-    Block effects sum to zero, so leaving them out gives the average over blocks.
+    Settings are coded for continuous factors and labels for categorical ones, one array
+    per factor. Block effects sum to zero, so predictions are averages over blocks.
     """
-    coding = analysis.result["coding"]
-    model = analysis.request["model"]
-    main, squares = [], []
-    for name in analysis.data[0]["actual"]:
-        levels = list(dict.fromkeys(row["actual"][name] for row in analysis.data))
-        columns = _basis(name, name not in coding, settings[name], levels)
-        main.append(columns)
-        if name in coding and model["type"] == "quadratic":
-            squares.append(columns[0] ** 2)
-    columns = [column for group in main for column in group]
-    if model["include_interactions"]:
-        columns += [a * b for left, right in combinations(main, 2) for a in left for b in right]
-    columns += squares
-    estimates = [row["estimate"] for row in analysis.result["coefficients"]]
-    # Coefficients are ordered: intercept, blocks, then the columns built above.
-    return estimates[0] + np.column_stack(columns) @ np.array(estimates[-len(columns) :])
+
+    def __init__(self, analysis: Analysis):
+        rows = analysis.data
+        model = analysis.request["model"]
+        self.names: list[str] = list(rows[0]["actual"])
+        self.coding: dict[str, dict[str, float]] = analysis.result["coding"]
+        self.levels = {
+            name: list(dict.fromkeys(row["actual"][name] for row in rows))
+            for name in self.names
+            if name not in self.coding
+        }
+        self._quadratic = model["type"] == "quadratic"
+        self._interactions = model["include_interactions"]
+        summary = analysis.result["summary"]
+        self.residual_df: int = summary["residual_df"]
+        self.rmse: float = summary["rmse"]
+
+        observed = {
+            name: np.array(
+                [row["coded" if name in self.coding else "actual"][name] for row in rows]
+            )
+            for name in self.names
+        }
+        self.bounds = {
+            name: (float(observed[name].min()), float(observed[name].max()))
+            for name in self.coding
+        }
+        # Largest squared distance from the center among the tested points.
+        self.reach = float(sum(observed[name] ** 2 for name in self.coding).max())
+
+        columns = self._columns(observed)
+        estimates = [row["estimate"] for row in analysis.result["coefficients"]]
+        # Coefficients are ordered: intercept, blocks, then the model columns.
+        self._blocks = len(estimates) - 1 - columns.shape[1]
+        self._estimates = np.array([estimates[0], *estimates[1 + self._blocks :]])
+        parts = [np.ones(len(rows))]
+        if self._blocks:
+            blocks = np.array([row["block"] for row in rows])
+            parts += _basis(True, blocks, list(dict.fromkeys(blocks.tolist())))
+        matrix = np.column_stack([*parts, columns])
+        self._covariance = np.linalg.inv(matrix.T @ matrix)
+
+    def _columns(self, settings: dict[str, np.ndarray]) -> np.ndarray:
+        main, squares = [], []
+        for name in self.names:
+            categorical = name not in self.coding
+            columns = _basis(categorical, settings[name], self.levels.get(name, []))
+            main.append(columns)
+            if self._quadratic and not categorical:
+                squares.append(columns[0] ** 2)
+        columns = [column for group in main for column in group]
+        if self._interactions:
+            columns += [a * b for left, right in combinations(main, 2) for a in left for b in right]
+        return np.column_stack(columns + squares)
+
+    def predict(self, settings: dict[str, np.ndarray]) -> np.ndarray:
+        return self._estimates[0] + self._columns(settings) @ self._estimates[1:]
+
+    def leverage(self, settings: dict[str, np.ndarray]) -> np.ndarray:
+        """Variance of the predicted mean, in units of the error variance."""
+        columns = self._columns(settings)
+        n = len(columns)
+        x = np.column_stack([np.ones(n), np.zeros((n, self._blocks)), columns])
+        return np.einsum("ij,jk,ik->i", x, self._covariance, x)
 
 
 def response_surface(
     analysis: Analysis, x: str, y: str, fixed: dict[str, float | str]
 ) -> dict[str, Any]:
-    coding = analysis.result["coding"]
-    names = list(analysis.data[0]["actual"])
+    model = FittedModel(analysis)
+    coding, names = model.coding, model.names
     if x == y or x not in coding or y not in coding:
         raise DOEError("DOE_INVALID_INPUT", "請選擇兩個不同的連續因子。", x=x, y=y)
     unknown = sorted(set(fixed) - (set(names) - {x, y}))
     if unknown:
         raise DOEError("DOE_INVALID_INPUT", "固定值的因子不正確。", factors=unknown)
 
-    observed = {name: np.array([row["coded"][name] for row in analysis.data]) for name in coding}
-    axes = {n: np.linspace(observed[n].min(), observed[n].max(), GRID) for n in (x, y)}
+    axes = {name: np.linspace(*model.bounds[name], GRID) for name in (x, y)}
     grid_x, grid_y = np.meshgrid(axes[x], axes[y])
     settings = {x: grid_x.ravel(), y: grid_y.ravel()}
     used: dict[str, float | str] = {}
@@ -67,7 +115,7 @@ def response_surface(
             if isinstance(value, str):
                 raise DOEError("DOE_INVALID_INPUT", "連續因子的固定值必須是數值。", factor=name)
             level: Any = (value - center) / unit
-            low, high = observed[name].min(), observed[name].max()
+            low, high = model.bounds[name]
             if not low - 1e-9 <= level <= high + 1e-9:
                 raise DOEError(
                     "DOE_INVALID_INPUT",
@@ -77,7 +125,7 @@ def response_surface(
                     max=center + unit * high,
                 )
         else:
-            levels = list(dict.fromkeys(row["actual"][name] for row in analysis.data))
+            levels = model.levels[name]
             value = level = fixed.get(name, levels[0])
             if value not in levels:
                 raise DOEError(
@@ -86,11 +134,10 @@ def response_surface(
         used[name] = value
         settings[name] = np.full(GRID * GRID, level)
 
-    predicted = predict(analysis, settings)
+    predicted = model.predict(settings)
     # Farther from the center than any tested point is extrapolation: leave it blank.
-    reach = sum(observed[name] ** 2 for name in coding).max()
     distance = sum(settings[name] ** 2 for name in coding)
-    inside = (distance <= reach * (1 + 1e-6)).reshape(GRID, GRID)
+    inside = (distance <= model.reach * (1 + 1e-6)).reshape(GRID, GRID)
     values = predicted.reshape(GRID, GRID)
     return {
         "x": (coding[x]["center"] + coding[x]["unit"] * axes[x]).tolist(),

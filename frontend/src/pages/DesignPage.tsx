@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import { get, type Design } from '../api'
 import { AnalysisTab } from '../components/AnalysisTab'
 import { DataTab } from '../components/DataTab'
+import { OptimizeTab } from '../components/OptimizeTab'
 import { RunTable } from '../components/RunTable'
 import { Card, Loading, Tabs, Warnings } from '../components/ui'
 import { date, METHOD_NAMES } from '../format'
@@ -31,6 +32,7 @@ export function DesignPage({ id, tab }: { id: string; tab: string }) {
           { path: `designs/${id}/runs`, label: '試驗組合' },
           { path: `designs/${id}/data`, label: '試驗數據' },
           { path: `designs/${id}/analysis`, label: '統計分析' },
+          { path: `designs/${id}/optimize`, label: '最佳化' },
         ]}
       />
       {tab === 'runs' && (
@@ -44,6 +46,7 @@ export function DesignPage({ id, tab }: { id: string; tab: string }) {
         <DataTab design={data} datasets={datasets} reload={measurements.reload} />
       )}
       {tab === 'analysis' && datasets && <AnalysisTab design={data} datasets={datasets} />}
+      {tab === 'optimize' && datasets && <OptimizeTab design={data} datasets={datasets} />}
     </>
   )
 }

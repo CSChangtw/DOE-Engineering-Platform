@@ -2,6 +2,7 @@ import { useRoute } from './hooks'
 import { AnalysisPage } from './pages/AnalysisPage'
 import { DesignPage } from './pages/DesignPage'
 import { NewDesignPage } from './pages/NewDesignPage'
+import { OptimizationPage } from './pages/OptimizationPage'
 import { ProjectPage } from './pages/ProjectPage'
 import { ProjectsPage } from './pages/ProjectsPage'
 
@@ -12,6 +13,7 @@ function Page({ route }: { route: string[] }) {
   if (section === 'projects' && id) return <ProjectPage key={id} id={id} />
   if (section === 'designs' && id) return <DesignPage key={id} id={id} tab={tab ?? 'runs'} />
   if (section === 'analysis' && id) return <AnalysisPage key={id} id={id} />
+  if (section === 'optimization' && id) return <OptimizationPage key={id} id={id} />
   return (
     <p>
       找不到此頁面。<a href="#/">回到專案列表</a>

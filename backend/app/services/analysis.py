@@ -90,6 +90,13 @@ def analyse(
     return result
 
 
+def package_versions() -> dict[str, Any]:
+    return {
+        "python": platform.python_version(),
+        "packages": {name: version(name) for name in ("numpy", "scipy", "statsmodels")},
+    }
+
+
 def trace(design: Design, observations: list[dict[str, Any]]) -> dict[str, Any]:
     canonical = json.dumps(observations, sort_keys=True, ensure_ascii=False)
     return {
@@ -100,8 +107,7 @@ def trace(design: Design, observations: list[dict[str, Any]]) -> dict[str, Any]:
         "categorical_coding": "sum_to_zero",
         "sum_of_squares": "adjusted (type III)",
         "input_data_hash": "sha256:" + hashlib.sha256(canonical.encode()).hexdigest(),
-        "python": platform.python_version(),
-        "packages": {name: version(name) for name in ("numpy", "scipy", "statsmodels")},
+        **package_versions(),
     }
 
 

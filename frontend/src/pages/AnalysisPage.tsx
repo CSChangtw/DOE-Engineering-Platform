@@ -1,19 +1,9 @@
 import { get, type Analysis, type AnovaRow, type Design, type TestResult } from '../api'
 import { DiagnosticCharts, EffectsChart } from '../components/AnalysisCharts'
 import { SurfaceCard } from '../components/SurfaceCard'
-import { Card, Loading, Warnings } from '../components/ui'
+import { Card, Loading, Tile, Warnings } from '../components/ui'
 import { age, date, num, pValue } from '../format'
 import { useLoad } from '../hooks'
-
-function Tile({ label, value, hint }: { label: string; value: string; hint?: string }) {
-  return (
-    <div className="tile">
-      <small>{label}</small>
-      <b>{value}</b>
-      {hint && <small>{hint}</small>}
-    </div>
-  )
-}
 
 function AnovaTable({ analysis }: { analysis: Analysis }) {
   const { anova, lack_of_fit: lack } = analysis.result

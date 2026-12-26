@@ -184,6 +184,67 @@ export interface Surface {
   predicted: (number | null)[][]
 }
 
+export type GoalKind = 'maximize' | 'minimize' | 'target' | 'range'
+
+export interface Criterion {
+  name: string | null
+  analysis_id: string | null
+  formula: string | null
+  unit: string | null
+  goal: GoalKind
+  low: number | null
+  high: number | null
+  target: number | null
+  importance: number
+}
+
+export interface FactorLimit {
+  low?: number | null
+  high?: number | null
+  levels?: string[] | null
+}
+
+export interface OptimizationRequest {
+  design_id: string
+  criteria: Criterion[]
+  factor_limits: Record<string, FactorLimit>
+  confirmation_batches: number
+}
+
+export interface CriterionResult {
+  name: string
+  unit: string | null
+  source: 'model' | 'formula'
+  goal: GoalKind
+  value: number
+  desirability: number | null
+  satisfied: boolean
+  mean_interval: [number, number] | null
+  batch_interval: [number, number] | null
+  confirmation_interval: [number, number] | null
+}
+
+export interface Solution {
+  settings: Record<string, Setting>
+  desirability: number
+  criteria: CriterionResult[]
+}
+
+export interface OptimizationSummary {
+  optimization_id: string
+  design_id: string
+  created_at: string
+  criteria: string[]
+  desirability: number
+}
+
+export interface Optimization extends Omit<OptimizationSummary, 'criteria'> {
+  request: OptimizationRequest
+  solution: Solution
+  pareto: { settings: Record<string, Setting>; values: number[]; desirability: number }[]
+  warnings: string[]
+}
+
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -195,7 +256,7 @@ export class ApiError extends Error {
 
 /** Turn the `details` of an API error into readable lines. */
 function detailLines(details: Record<string, unknown>): string[] {
-  const { errors, duplicates, ...rest } = details
+  const { errors, duplicates, closest, ...rest } = details
   const lines: string[] = []
   for (const item of (errors ?? []) as { row?: number; field?: string; reason: string }[]) {
     lines.push(`${item.row ? `第 ${item.row} 列` : item.field}：${item.reason}`)
@@ -203,7 +264,17 @@ function detailLines(details: Record<string, unknown>): string[] {
   for (const item of (duplicates ?? []) as DataRow[]) {
     lines.push(`試驗順序 ${item.run_order}、拌次 ${item.batch}、試體 ${item.specimen}`)
   }
+  for (const [name, value] of Object.entries((closest ?? {}) as Record<string, number | null>)) {
+    lines.push(`最接近的組合，${name}：${value ?? '無法計算'}`)
+  }
   const labels: Record<string, string> = {
+    criterion: '項目',
+    formula: '公式',
+    reason: '原因',
+    value: '值',
+    target: '目標值',
+    levels: '可用水準',
+    factors: '因子',
     factor: '因子',
     count: '筆數',
     axial_low: '軸點下限',
@@ -224,9 +295,11 @@ function detailLines(details: Record<string, unknown>): string[] {
     maximum: '最多',
     available_ages: '可用齡期',
   }
+  const show = (value: unknown) =>
+    typeof value === 'number' ? String(Number(value.toPrecision(6))) : String(value)
   for (const [key, value] of Object.entries(rest)) {
     if (value === null) continue
-    lines.push(`${labels[key] ?? key}：${typeof value === 'object' ? JSON.stringify(value) : value}`)
+    lines.push(`${labels[key] ?? key}：${Array.isArray(value) ? value.map(show).join('、') : typeof value === 'object' ? JSON.stringify(value) : show(value)}`)
   }
   return lines
 }

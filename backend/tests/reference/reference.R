@@ -62,3 +62,19 @@ mixed <- data.frame(
         35.0, 36.4, 39.9, 41.3, 40.2, 38.7))
 mixed$cell <- interaction(mixed$g, mixed$x)
 report("mixed", mixed, y ~ g + x + g:x + I(x^2))
+
+# Intervals at g = "Q", x = 0.5: mean, one new batch, and the mean of three new batches.
+fit <- lm(terms(y ~ g + x + g:x + I(x^2), keep.order = TRUE), mixed)
+new <- data.frame(g = factor("Q", levels = levels(mixed$g)), x = 0.5)
+emit("intervals", c("fit", "mean_low", "mean_high"), predict(fit, new, interval = "confidence"))
+emit("intervals", c("batch_low", "batch_high"),
+     predict(fit, new, interval = "prediction")[, 2:3])
+emit("intervals", c("three_low", "three_high"),
+     predict(fit, new, interval = "prediction", pred.var = sigma(fit)^2 / 3)[, 2:3])
+
+# The same for the average over blocks at a = 0.5, b = -0.5 (block columns set to zero).
+fit <- lm(terms(y ~ block + a + b + a:b + I(a^2) + I(b^2), keep.order = TRUE), chem)
+x <- c(1, 0, 0.5, -0.5, -0.25, 0.25, 0.25)
+half <- qt(0.975, df.residual(fit)) * sqrt(drop(t(x) %*% vcov(fit) %*% x))
+emit("block_intervals", c("fit", "mean_low", "mean_high"),
+     sum(x * coef(fit)) + c(0, -half, half))
