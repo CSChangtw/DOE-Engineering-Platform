@@ -2,6 +2,8 @@
 
 工程材料實驗設計與統計分析平台（SRS V1.2）— 第一階段專案骨架。
 
+部署與操作步驟（附圖）見 `documentation/deployment-manual.html`，下載後用瀏覽器開啟。
+
 ## 技術架構
 - Frontend: React + TypeScript + Vite（PWA-ready）
 - Backend: Python + FastAPI
