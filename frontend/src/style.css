@@ -87,3 +87,6 @@ textarea.code { font-family: ui-monospace, monospace; font-size: 14px; }
 .diff { font-size: 13px; max-height: 360px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .diff .added { background: #e2f4e6; }
 .diff .removed { background: #fbe6e6; }
+
+.brand { display: inline-flex; align-items: center; gap: 10px; }
+.brand img { flex: none; }

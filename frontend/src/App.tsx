@@ -1,3 +1,4 @@
+import logo from './assets/logo.png'
 import { AuthGate, signOut, useUser } from './auth'
 import { AuditTable } from './components/AuditTable'
 import { BackupCard } from './components/BackupCard'
@@ -76,7 +77,12 @@ function Menu() {
 
 export function App() {
   const route = useRoute()
-  const title = <a href="#/">DOE 工程材料實驗平台</a>
+  const title = (
+    <a className="brand" href="#/">
+      <img src={logo} alt="" width="36" height="36" />
+      DOE 工程材料實驗平台
+    </a>
+  )
   return (
     <AuthGate title={title}>
       <header className="top">
