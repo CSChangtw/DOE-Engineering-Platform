@@ -50,7 +50,7 @@ def _summary_fields(row: Confirmation) -> dict[str, Any]:
     }
 
 
-def _read(session: SessionDep, row: Confirmation) -> ConfirmationRead:
+def confirmation_read(session: SessionDep, row: Confirmation) -> ConfirmationRead:
     mixes = {mix.id for mix in latest(row.mixes, "batch").values()}
     values = {v.id for v in latest(row.values, "analysis_id", "batch", "specimen").values()}
     return ConfirmationRead(
@@ -95,7 +95,7 @@ def _save(session: SessionDep, row: Confirmation, message: str) -> ConfirmationR
         session.rollback()
         raise DOEError("DOE_CONFLICT", message) from exc
     session.refresh(row)
-    return _read(session, row)
+    return confirmation_read(session, row)
 
 
 @router.post("", status_code=201)
@@ -117,7 +117,7 @@ def create_confirmation(body: ConfirmationCreate, session: SessionDep) -> Confir
     )
     session.add(row)
     session.commit()
-    return _read(session, row)
+    return confirmation_read(session, row)
 
 
 @router.get("")
@@ -135,7 +135,7 @@ def list_confirmations(
 
 @router.get("/{confirmation_id}")
 def get_confirmation(confirmation_id: str, session: SessionDep) -> ConfirmationRead:
-    return _read(session, get_by_public_id(session, Confirmation, confirmation_id))
+    return confirmation_read(session, get_by_public_id(session, Confirmation, confirmation_id))
 
 
 @router.post("/{confirmation_id}/mixes", status_code=201)

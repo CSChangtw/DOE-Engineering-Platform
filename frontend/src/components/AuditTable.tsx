@@ -27,6 +27,7 @@ const OBJECTS: Record<string, string> = {
   confirmations: '確認試驗',
   confirmation_mixes: '確認試驗的實際配比',
   confirmation_values: '確認試驗數據',
+  reports: '報告',
   project_members: '專案成員',
   users: '帳號',
 }

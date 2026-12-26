@@ -18,7 +18,7 @@
 5. 建立 Agent / Skill 契約。
 6. 建立基本測試與 Docker 部署骨架。
 
-> 目前可用的設計引擎：D01 全因子、D09 Box-Behnken、D10 中央合成，用法見 `documentation/DESIGN_ENGINES.md`。試驗數據、ANOVA 與二次迴歸見 `documentation/ANALYSIS.md`。操作介面見 `documentation/USER-MANUAL.md`。多目標最佳化見 `documentation/OPTIMIZATION.md`，實際配比與確認試驗見 `documentation/CONFIRMATION.md`。其餘七種方法與 Agent 尚未實作。各方法須依方法規格逐一實作、驗證及建立測試案例後才能標示為可用。
+> 目前可用的設計引擎：D01 全因子、D09 Box-Behnken、D10 中央合成，用法見 `documentation/DESIGN_ENGINES.md`。試驗數據、ANOVA 與二次迴歸見 `documentation/ANALYSIS.md`。操作介面見 `documentation/USER-MANUAL.md`。多目標最佳化見 `documentation/OPTIMIZATION.md`，實際配比與確認試驗見 `documentation/CONFIRMATION.md`，試驗報告見 `documentation/REPORTS.md`。其餘七種方法與 Agent 尚未實作。各方法須依方法規格逐一實作、驗證及建立測試案例後才能標示為可用。
 
 ## 本機啟動（Backend）
 ```bash

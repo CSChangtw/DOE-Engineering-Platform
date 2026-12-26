@@ -34,7 +34,7 @@ input:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible
 .actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 14px; }
 button, .button { font: inherit; font-weight: 600; padding: 8px 16px; border-radius: 8px; border: 1px solid var(--accent); background: #fff; color: var(--accent); cursor: pointer; text-decoration: none; display: inline-block; }
 button.primary, .button.primary { background: var(--accent); color: #fff; }
-button.small { padding: 3px 10px; font-size: 13px; }
+button.small, .button.small { padding: 3px 10px; font-size: 13px; }
 button:disabled { opacity: .5; cursor: default; }
 summary { cursor: pointer; font-weight: 600; color: var(--accent); margin: 14px 0 8px; }
 
@@ -66,3 +66,4 @@ tr.indent td:first-child { padding-left: 26px; }
 .tile { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; }
 .tile b { display: block; font-size: 24px; font-weight: 650; }
 .criterion { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; margin-top: 12px; }
+.criterion legend { font-weight: 600; padding: 0 6px; }

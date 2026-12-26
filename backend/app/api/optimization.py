@@ -6,9 +6,10 @@ from sqlalchemy import select
 from app.api.access import read_only
 from app.api.deps import Limit, Offset, SessionDep
 from app.api.ids import get_by_public_id, public_id
+from app.api.outdated import outdated_notes
 from app.db.base import as_utc
 from app.doe_engine.errors import DOEError
-from app.models import Analysis, BatchMix, Design, Optimization, ResponseValue
+from app.models import Analysis, Design, Optimization
 from app.schemas.optimization import (
     Criterion,
     EvaluateRequest,
@@ -18,9 +19,7 @@ from app.schemas.optimization import (
     Solution,
 )
 from app.services.analysis import package_versions
-from app.services.mixes import design_mixes
 from app.services.optimization import OPTIMIZATION_VERSION, DesignOptimizer, model_warnings
-from app.services.responses import fetch, responses_query
 
 router = APIRouter(prefix="/optimization", tags=["optimization"])
 
@@ -37,7 +36,7 @@ def _summary_fields(row: Optimization) -> dict[str, Any]:
     }
 
 
-def _read(row: Optimization) -> OptimizationRead:
+def optimization_read(row: Optimization) -> OptimizationRead:
     return OptimizationRead(
         **_summary_fields(row), request=row.request, trace=row.trace, **row.result
     )
@@ -77,14 +76,7 @@ def create_optimization(body: OptimizationCreate, session: SessionDep) -> Optimi
     optimizer = DesignOptimizer(body.criteria, analyses)
     result = optimizer.optimize(body.factor_limits, body.confirmation_batches, body.random_seed)
 
-    current = {
-        public_id(ResponseValue, row.response.id)
-        for row in fetch(session, responses_query(design))
-    }
-    mixes = {
-        (run.run_order, batch.label): public_id(BatchMix, mix.id)
-        for mix, batch, run in design_mixes(session, design)
-    }
+    outdated = outdated_notes(session, design, analyses)
     for key, analysis in analyses.items():
         label = next(
             name
@@ -92,16 +84,7 @@ def create_optimization(body: OptimizationCreate, session: SessionDep) -> Optimi
             if criterion.analysis_id == key
         )
         result["warnings"] += model_warnings(label, analysis)
-        used = {s["response_id"] for row in analysis.data for s in row["specimens"]}
-        if used - current:
-            result["warnings"].append(f"「{label}」所用的數據後來有更正，請重新分析後再最佳化。")
-        if analysis.request.get("use_actual_settings", True) and any(
-            mixes.get((row["run_order"], row["batch"])) != row.get("mix_id")
-            for row in analysis.data
-        ):
-            result["warnings"].append(
-                f"「{label}」分析後，實際配比有新增或更正，請重新分析後再最佳化。"
-            )
+        result["warnings"] += [f"「{label}」{note}後再最佳化。" for note in outdated[key]]
 
     row = Optimization(
         design_id=design.id,
@@ -119,7 +102,7 @@ def create_optimization(body: OptimizationCreate, session: SessionDep) -> Optimi
     )
     session.add(row)
     session.commit()
-    return _read(row)
+    return optimization_read(row)
 
 
 @router.get("")
@@ -134,7 +117,7 @@ def list_optimizations(
 
 @router.get("/{optimization_id}")
 def get_optimization(optimization_id: str, session: SessionDep) -> OptimizationRead:
-    return _read(get_by_public_id(session, Optimization, optimization_id))
+    return optimization_read(get_by_public_id(session, Optimization, optimization_id))
 
 
 @router.post("/{optimization_id}/evaluate")

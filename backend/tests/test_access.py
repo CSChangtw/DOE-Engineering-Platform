@@ -72,6 +72,8 @@ def records(client, project):
     measured = {"analysis_id": "ANL-0001",
                 "rows": [{"batch": "B1", "specimen": "S1", "value": 50}]}
     ok(client.post("confirmations/CNF-0001/values", json=measured), 201)
+    report = {"design_id": "DSN-0001"}
+    ok(client.post("reports", json=report), 201)
     mix = {"actual": {"a": 0.5, "b": 0.5}, "batch": "B9"}
     fix = {"value": 1, "reason": "r"}
     # Valid bodies, so a refusal can only come from the access check.
@@ -92,6 +94,7 @@ def records(client, project):
         ("POST", "/confirmations/{confirmation_id}/mixes"): {"rows": [mix]},
         ("POST", "/confirmations/{confirmation_id}/values"): measured,
         ("POST", "/confirmations/values/{value_id}/corrections"): fix,
+        ("POST", "/reports"): report,
         ("PUT", "/projects/{project_id}/members"): {"username": "viewer", "role": "viewer"},
         ("DELETE", "/projects/{project_id}/members/{user_id}"): None,
     }
@@ -100,11 +103,12 @@ def records(client, project):
 IDS = {
     "project_id": "PRJ-0001", "factor_id": "FAC-0001", "design_id": "DSN-0001",
     "response_id": "RSP-0001", "analysis_id": "ANL-0001", "optimization_id": "OPT-0001",
-    "confirmation_id": "CNF-0001", "value_id": "CVL-0001", "user_id": "USR-0004",
+    "confirmation_id": "CNF-0001", "value_id": "CVL-0001", "report_id": "RPT-0001", "format": "pdf", "user_id": "USR-0004",
 }
 # Collections without a project in the path take it as a query parameter.
 QUERY = {"/designs": "project_id=PRJ-0001"} | dict.fromkeys(
-    ("/experiments", "/responses", "/mixes", "/analysis", "/optimization", "/confirmations"),
+    ("/experiments", "/responses", "/mixes", "/analysis", "/optimization", "/confirmations",
+     "/reports"),
     "design_id=DSN-0001",
 )
 
@@ -333,7 +337,7 @@ def test_audit_trail(client, people, records):
     assert (imported["first"], imported["last"], imported["count"]) == ("RSP-0001", "RSP-0013", 13)
     assert all(row["project_id"] == "PRJ-0001" for row in log)
     assert {"projects", "project_members", "designs", "analyses", "optimization_results",
-            "confirmations", "confirmation_values"} <= {row["object_type"] for row in log}
+            "confirmations", "confirmation_values", "reports"} <= {row["object_type"] for row in log}
     assert not any(row["operation"] == "update" for row in log)
 
     ok(client.patch("users/USR-0003", json={"password": NEW_PASSWORD, "role": "admin"}))

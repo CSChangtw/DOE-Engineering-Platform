@@ -7,6 +7,7 @@ from app.models.experiment import Batch, BatchMix, Experiment, ResponseValue, Sp
 from app.models.factor import Factor, FactorLevel
 from app.models.optimization import Optimization
 from app.models.project import Project
+from app.models.report import Report, ReportFile
 from app.models.user import AuditLog, AuthToken, ProjectMember, User
 
 __all__ = [
@@ -26,6 +27,8 @@ __all__ = [
     "Optimization",
     "Project",
     "ProjectMember",
+    "Report",
+    "ReportFile",
     "ResponseValue",
     "Specimen",
     "User",

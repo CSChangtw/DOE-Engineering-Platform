@@ -293,6 +293,14 @@ export interface Mix {
 
 export type ConfirmationStatus = 'pending' | 'confirmed' | 'not_confirmed'
 
+export interface Report {
+  report_id: string
+  title: string
+  created_at: string
+  created_by: string | null
+  files: { format: 'docx' | 'pdf'; size: number; sha256: string }[]
+}
+
 export interface ConfirmationSummary {
   confirmation_id: string
   optimization_id: string
@@ -447,6 +455,8 @@ export const remove = (path: string) => request<void>(path, { method: 'DELETE' }
 const send = <T>(method: string, path: string, body: unknown) =>
   request<T>(path, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
 export const post = <T>(path: string, body: unknown) => send<T>('POST', path, body)
+/** For download links, which send the session cookie by themselves. */
+export const fileUrl = (path: string) => `/api/v1/${path}`
 export const put = <T>(path: string, body: unknown) => send<T>('PUT', path, body)
 export const patch = <T>(path: string, body: unknown) => send<T>('PATCH', path, body)
 export const upload = <T>(path: string, file: File) =>
