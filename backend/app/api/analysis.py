@@ -15,10 +15,12 @@ from app.schemas.analysis import (
     AnalysisRead,
     AnalysisSummary,
     Exclusion,
+    InterpretationRead,
     SurfaceRead,
     SurfaceRequest,
 )
 from app.services.analysis import analyse, batch_observations, select_age, trace
+from app.services.interpretation import interpret
 from app.services.mixes import current_mixes
 from app.services.prediction import response_surface
 from app.services.responses import ResponseContext, fetch, responses_query
@@ -134,6 +136,14 @@ def list_analyses(
 @router.get("/{analysis_id}")
 def get_analysis(analysis_id: str, session: SessionDep) -> AnalysisRead:
     return _read(get_by_public_id(session, Analysis, analysis_id))
+
+
+@router.get("/{analysis_id}/interpretation")
+def get_interpretation(analysis_id: str, session: SessionDep) -> InterpretationRead:
+    """The analysis in plain language, by the fixed rules in documentation/INTERPRETATION.md."""
+    analysis = get_by_public_id(session, Analysis, analysis_id)
+    design = session.get(Design, analysis.design_id)
+    return InterpretationRead(**interpret(analysis, design.factors, design.method_id))
 
 
 @router.post("/{analysis_id}/surface")

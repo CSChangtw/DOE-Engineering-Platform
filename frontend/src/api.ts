@@ -315,6 +315,19 @@ export interface Analysis extends AnalysisSummary {
   }
 }
 
+export interface ReadingPoint {
+  kind: 'good' | 'info' | 'caution' | 'problem'
+  text: string
+}
+
+export interface Interpretation {
+  level: 'usable' | 'caution' | 'not_usable' | 'unknown'
+  verdict: string
+  reliability: ReadingPoint[]
+  effects: ReadingPoint[]
+  next_steps: string[]
+}
+
 export interface Surface {
   x: number[]
   y: number[]

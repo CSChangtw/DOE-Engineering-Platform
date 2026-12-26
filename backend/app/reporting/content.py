@@ -26,6 +26,7 @@ from app.reporting.document import (
 from app.schemas.confirmation import ConfirmationRead
 from app.schemas.mix import MixRead
 from app.schemas.optimization import OptimizationRead
+from app.services.interpretation import interpret
 
 TIMEZONE = ZoneInfo(os.getenv("REPORT_TIMEZONE", "Asia/Taipei"))
 ALPHA = 0.05
@@ -565,6 +566,7 @@ class Report:
                 ],
             )
         )
+        self._reading(analysis)
         if "anova" in result:
             self._anova(name, result)
         coefficients = result["coefficients"]
@@ -643,6 +645,23 @@ class Report:
             + excluded
             + result["warnings"]
         )
+
+    def _reading(self, analysis: Analysis) -> None:
+        design = self.data.design
+        reading = interpret(analysis, design.factors, design.method_id)
+        marks = {"caution": "注意：", "problem": "問題："}
+
+        def lines(points: list[dict[str, str]]) -> list[str]:
+            return [marks.get(point["kind"], "") + point["text"] for point in points]
+
+        self.add(Paragraph(f"結果解讀（依固定規則產生）：{reading['verdict']}"))
+        for title, items in (
+            ("模型是否可信：", lines(reading["reliability"])),
+            ("因子的影響（模型預測值，非實測）：", lines(reading["effects"])),
+            ("建議的下一步：", reading["next_steps"]),
+        ):
+            if items:
+                self.add(Paragraph(title), Bullets(items))
 
     def _surface_reading(self, name: str, unit: str | None, result: dict[str, Any]) -> None:
         """The stationary point of a quadratic model, or the steepest path of a linear one."""
