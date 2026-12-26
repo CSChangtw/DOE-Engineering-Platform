@@ -1,4 +1,4 @@
-import type { FactorSpec, GoalKind } from './api'
+import type { ConfirmationStatus, FactorSpec, GoalKind } from './api'
 
 export function num(value: number | null | undefined, digits = 4): string {
   if (value === null || value === undefined) return '—'
@@ -35,6 +35,15 @@ export const GOALS: Record<GoalKind, string> = {
   target: '接近目標值',
   range: '限制範圍',
 }
+
+export const CONFIRMATION_STATUS: Record<ConfirmationStatus, string> = {
+  pending: '數據未齊全',
+  confirmed: '確認通過',
+  not_confirmed: '確認未通過',
+}
+
+export const interval = (range: [number, number] | null) =>
+  range ? `${num(range[0])} 至 ${num(range[1])}` : '—'
 
 export const age = (days: number) => (days === 0 ? '新拌' : `${days} 天`)
 

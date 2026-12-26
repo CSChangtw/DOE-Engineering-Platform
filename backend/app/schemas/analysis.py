@@ -33,6 +33,9 @@ class AnalysisCreate(RequestModel):
     age_days: float | None = Field(default=None, ge=0, description="只有一個齡期時可省略")
     model: ModelSpec = Field(default_factory=ModelSpec)
     analysis_options: AnalysisOptions = Field(default_factory=AnalysisOptions)
+    use_actual_settings: bool = Field(
+        default=True, description="有登錄實際配比的拌次以實際配比分析；false 則一律使用設計值"
+    )
     exclude: list[Exclusion] = Field(default_factory=list)
 
 

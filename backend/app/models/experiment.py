@@ -2,10 +2,10 @@
 
 import datetime as dt
 
-from sqlalchemy import Date, DateTime, Float, ForeignKey, String, Text, UniqueConstraint, event
+from sqlalchemy import JSON, Date, DateTime, Float, ForeignKey, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.db.base import Base, utc_now
+from app.db.base import Base, append_only, utc_now
 from app.models.design import DesignRun
 
 
@@ -63,7 +63,19 @@ class ResponseValue(Base):
     specimen: Mapped[Specimen] = relationship()
 
 
-@event.listens_for(ResponseValue, "before_update")
-@event.listens_for(ResponseValue, "before_delete")
-def _forbid_change(*_):
-    raise RuntimeError("Raw responses are append-only; add a correction instead.")
+class BatchMix(Base):
+    """Actual proportions of one batch. Append-only, like the measured values."""
+
+    __tablename__ = "batch_mixes"
+    __table_args__ = (UniqueConstraint("batch_id", "version"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    batch_id: Mapped[int] = mapped_column(ForeignKey("batches.id"))
+    actual: Mapped[dict[str, float]] = mapped_column(JSON)
+    version: Mapped[int] = mapped_column(default=1)
+    correction_reason: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    batch: Mapped[Batch] = relationship()
+
+
+append_only(ResponseValue, BatchMix)

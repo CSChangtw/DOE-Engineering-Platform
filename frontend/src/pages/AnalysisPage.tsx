@@ -165,7 +165,8 @@ export function AnalysisPage({ id }: { id: string }) {
       </h1>
       <p className="note">
         {model.type === 'quadratic' ? '二次模型' : '一次模型'}
-        {model.include_interactions ? '，含二因子交互作用' : '，不含交互作用'}；分析於{' '}
+        {model.include_interactions ? '，含二因子交互作用' : '，不含交互作用'}
+        {analysis.result.measured_batches ? `；${analysis.result.measured_batches} 個拌次使用實際配比` : ''}；分析於{' '}
         {date(analysis.created_at)}
       </p>
       <div className="tiles">

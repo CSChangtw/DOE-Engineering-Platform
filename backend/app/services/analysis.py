@@ -8,16 +8,23 @@ from importlib.metadata import version
 from typing import Any
 
 from app.doe_engine.errors import DOEError
-from app.models import Design, DesignRun
+from app.models import BatchMix, Design
+from app.services.mixes import continuous_coding
 from app.services.responses import ResponseContext
 from app.statistics.descriptive import describe
 from app.statistics.regression import FactorData, fit_model
 
-ANALYSIS_VERSION = "1.1.0"
+ANALYSIS_VERSION = "1.2.0"
 
 
-def batch_observations(rows: Iterable[ResponseContext]) -> list[dict[str, Any]]:
-    """Average the specimens of each batch: the batch is the experimental unit."""
+def batch_observations(
+    design: Design, rows: Iterable[ResponseContext], mixes: dict[int, BatchMix]
+) -> list[dict[str, Any]]:
+    """Average the specimens of each batch: the batch is the experimental unit.
+
+    Batches with a recorded mix get its actual settings, and keep the design's as `planned`.
+    """
+    coding = continuous_coding(design)
     batches: dict[int, dict[str, Any]] = {}
     for row in rows:
         batch = batches.setdefault(
@@ -41,44 +48,62 @@ def batch_observations(rows: Iterable[ResponseContext]) -> list[dict[str, Any]]:
     for batch in batches.values():
         values = [specimen["value"] for specimen in batch["specimens"]]
         batch["mean"] = sum(values) / len(values)
+    for key in batches.keys() & mixes.keys():
+        batch, actual = batches[key], mixes[key].actual
+        batch["planned"] = {"actual": batch["actual"], "coded": batch["coded"]}
+        batch["mix_id"] = mixes[key].id
+        batch["coded"] = {
+            # An unchanged setting keeps its exact coded value, so replicates stay replicates.
+            name: coded
+            if name not in coding or actual[name] == batch["actual"][name]
+            else (actual[name] - coding[name]["center"]) / coding[name]["unit"]
+            for name, coded in batch["coded"].items()
+        }
+        batch["actual"] = batch["actual"] | actual
     return list(batches.values())
-
-
-def _coding(runs: list[DesignRun], name: str) -> dict[str, float]:
-    """Center and unit such that actual = center + unit × coded, read off the design runs."""
-    low = min(runs, key=lambda run: run.coded[name])
-    high = max(runs, key=lambda run: run.coded[name])
-    span = high.coded[name] - low.coded[name]
-    unit = (high.actual[name] - low.actual[name]) / span
-    return {"center": low.actual[name] - unit * low.coded[name], "unit": unit}
 
 
 def analyse(
     design: Design, observations: list[dict[str, Any]], *, quadratic: bool, interactions: bool
 ) -> dict[str, Any]:
-    factors = [
-        FactorData(name, [row["actual"][name] for row in observations], categorical=True)
-        if factor.get("type") == "categorical"
-        else FactorData(name, [row["coded"][name] for row in observations])
-        for factor in design.factors
-        for name in [factor["name"]]
-    ]
-    result = fit_model(
-        factors,
-        [row["mean"] for row in observations],
-        [json.dumps(row["actual"], sort_keys=True) for row in observations],
-        [row["block"] for row in observations],
-        quadratic=quadratic,
-        interactions=interactions,
-    )
+    coding = continuous_coding(design)
+
+    def fit(settings: list[dict[str, Any]]) -> dict[str, Any]:
+        factors = [
+            FactorData(name, [row["coded"][name] for row in settings])
+            if name in coding
+            else FactorData(name, [row["actual"][name] for row in settings], categorical=True)
+            for name in (factor["name"] for factor in design.factors)
+        ]
+        return fit_model(
+            factors,
+            [row["mean"] for row in observations],
+            [json.dumps(row["actual"], sort_keys=True) for row in settings],
+            [row["block"] for row in observations],
+            quadratic=quadratic,
+            interactions=interactions,
+        )
+
+    measured = sum("planned" in row for row in observations)
+    if measured:
+        # Small batching deviations can make a term look estimable that the design cannot
+        # support, such as a square of a two-level factor. The plan itself must support it.
+        planned = fit([row.get("planned", row) for row in observations])
+    result = fit(observations)
+    if measured:
+        lost = [
+            (item["lack_of_fit"]["pure_error"] or {"df": 0})["df"] for item in (planned, result)
+        ]
+        if lost[1] < lost[0]:
+            result["warnings"].append(
+                f"部分重複拌次的實際配比不同，不再是完全相同的條件；純誤差自由度由 {lost[0]} "
+                f"減為 {lost[1]}。"
+            )
+    result["measured_batches"] = measured
     result["descriptive"] = describe(
         [[specimen["value"] for specimen in row["specimens"]] for row in observations]
     )
-    result["coding"] = {
-        factor.name: _coding(design.runs, factor.name)
-        for factor in factors
-        if not factor.categorical
-    }
+    result["coding"] = coding
 
     present = {row["run_order"] for row in observations}
     missing = [run.run_order for run in design.runs if run.run_order not in present]

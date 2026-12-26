@@ -85,10 +85,18 @@ class FittedModel:
 
     def leverage(self, settings: dict[str, np.ndarray]) -> np.ndarray:
         """Variance of the predicted mean, in units of the error variance."""
+        x = self._matrix(settings)
+        return np.einsum("ij,jk,ik->i", x, self._covariance, x)
+
+    def mean_leverage(self, settings: dict[str, np.ndarray]) -> float:
+        """The same for the average prediction over all the given settings."""
+        x = self._matrix(settings).mean(axis=0)
+        return float(x @ self._covariance @ x)
+
+    def _matrix(self, settings: dict[str, np.ndarray]) -> np.ndarray:
         columns = self._columns(settings)
         n = len(columns)
-        x = np.column_stack([np.ones(n), np.zeros((n, self._blocks)), columns])
-        return np.einsum("ij,jk,ik->i", x, self._covariance, x)
+        return np.column_stack([np.ones(n), np.zeros((n, self._blocks)), columns])
 
 
 def response_surface(
