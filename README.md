@@ -2,7 +2,7 @@
 
 工程材料實驗設計與統計分析平台（SRS V1.2）— 第一階段專案骨架。
 
-入口首頁為 `index.html`，下載專案後用瀏覽器開啟。部署與操作步驟（附圖）見 `documentation/deployment-manual.html`，下載後用瀏覽器開啟。各設計方法的理論、參數與選用準則見 `documentation/doe-method-guide.html`。
+封面為 `index.html`，下載專案後用瀏覽器開啟，可由此進入首頁 `home.html` 與各份文件。部署與操作步驟（附圖）見 `documentation/deployment-manual.html`，下載後用瀏覽器開啟。各設計方法的理論、參數與選用準則見 `documentation/doe-method-guide.html`。
 
 ## 技術架構
 - Frontend: React + TypeScript + Vite（PWA-ready）
