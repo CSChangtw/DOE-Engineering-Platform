@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import type { Data } from 'plotly.js'
 import type { Analysis } from '../api'
-import { num, pValue } from '../format'
+import { num, pText } from '../format'
 import { Chart, COLORS, escapeText } from './Chart'
 import { Card } from './ui'
 
@@ -32,7 +32,7 @@ export function EffectsChart({ analysis }: { analysis: Analysis }) {
         hovertext: rows.map(
           (row) =>
             `<b>${num(row.estimate)}</b><br>${escapeText(row.term)}<br>` +
-            `95% 信賴區間 ${num(row.ci_low)} 至 ${num(row.ci_high)}<br>p = ${pValue(row.p)}`,
+            `95% 信賴區間 ${num(row.ci_low)} 至 ${num(row.ci_high)}<br>${escapeText(pText(row.p))}`,
         ),
         hoverinfo: 'text',
       },

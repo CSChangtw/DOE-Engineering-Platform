@@ -37,7 +37,7 @@ Word 檔下載後可以編輯，修改過的檔案就不再是系統保存的版
 
 ## 設定
 
-- `REPORT_TIMEZONE`：報告中的時區，預設 `Asia/Taipei`。
+- `REPORT_TIMEZONE`：報告中的時區，預設 `Asia/Taipei`。 自動備份的 `BACKUP_TIME` 也依這個時區。使用 Docker 時填在 `.env`。
 - `REPORT_FONT`：PDF 與圖表的中文字型檔（TrueType 的 `.ttf` 或 `.ttc`）。
 
 Docker 映像已包含字型。直接在本機執行時，Windows 與 macOS 使用系統字型；Debian／Ubuntu 請安裝：

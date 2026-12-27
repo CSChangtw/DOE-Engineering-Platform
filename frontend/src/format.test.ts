@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { age, interval, num, parseNumber, pValue, withUnit } from './format'
+import { age, interval, num, parseNumber, pText, pValue, withUnit } from './format'
 
 describe('numbers', () => {
   it.each([
@@ -17,6 +17,8 @@ describe('numbers', () => {
     expect(pValue(0.00001)).toBe('<0.0001')
     expect(pValue(0.05)).toBe('0.0500')
     expect(pValue(null)).toBe('—')
+    expect(pText(0.00001)).toBe('p < 0.0001')
+    expect(pText(0.05)).toBe('p = 0.0500')
   })
 
   it('tells blank from invalid input', () => {

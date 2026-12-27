@@ -1,3 +1,4 @@
+from math import isclose
 from typing import Annotated, Any, NamedTuple
 
 from fastapi import APIRouter, Query, Request, Response
@@ -61,6 +62,16 @@ def _summary_fields(design: Design) -> dict[str, Any]:
 
 def _stored_runs(design: Design) -> list[dict[str, Any]]:
     return [{field: getattr(run, field) for field in _RUN_FIELDS} for run in design.runs]
+
+
+def _same(stored: Any, made: Any) -> bool:
+    """Equal, except that computers may differ in the last digits of a number."""
+    if isinstance(stored, dict) and isinstance(made, dict):
+        return stored.keys() == made.keys() and all(_same(stored[k], made[k]) for k in stored)
+    if isinstance(stored, float) or isinstance(made, float):
+        numbers = isinstance(stored, (int, float)) and isinstance(made, (int, float))
+        return numbers and isclose(stored, made, rel_tol=1e-9, abs_tol=1e-9)
+    return bool(stored == made)
 
 
 def _design_read(design: Design, session: SessionDep) -> DesignRead:
@@ -235,7 +246,10 @@ def validate_design(design_id: str, session: SessionDep) -> DesignValidation:
                 design.constraints or [],
             ),
         )
-        same = stored == [{"block": None, **run} for run in result.runs]
+        same = len(stored) == len(result.runs) and all(
+            _same(old, {"block": None, **run})
+            for old, run in zip(stored, result.runs, strict=True)
+        )
         message = "依保存的輸入重新產生，結果一致。" if same else "與重新產生的設計矩陣不一致。"
     except DOEError as exc:
         same, message = False, f"無法重新產生設計：{exc.message}"

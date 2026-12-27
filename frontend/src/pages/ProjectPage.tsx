@@ -114,7 +114,7 @@ export function ProjectPage({ id }: { id: string }) {
           </div>
         )}
       </Card>
-      <MembersCard projectId={id} role={project.role} />
+      <MembersCard projectId={id} role={project.role} reload={reload} />
     </>
   )
 }

@@ -13,6 +13,9 @@ export function pValue(p: number | null): string {
   return p < 0.0001 ? '<0.0001' : p.toFixed(4)
 }
 
+/** "p = 0.0123" or "p < 0.0001", for use in a sentence. */
+export const pText = (p: number | null) => (p !== null && p < 0.0001 ? 'p < 0.0001' : `p = ${pValue(p)}`)
+
 export const date = (iso: string) =>
   new Date(iso).toLocaleString('zh-TW', { dateStyle: 'medium', timeStyle: 'short' })
 

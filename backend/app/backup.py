@@ -12,12 +12,13 @@ import gzip
 import json
 import os
 import re
+import secrets
 import shutil
 import socket
 import sqlite3
 import sys
 import time
-from contextlib import closing
+from contextlib import closing, suppress
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -98,10 +99,16 @@ def create(now: datetime | None = None, suffix: str = "") -> Path:
         raise BackupError("還沒有資料庫可以備份。")
     now = now or datetime.now(UTC)
     final = directory / f"doe-{now:%Y%m%dT%H%M%SZ}{suffix}.db.gz"
-    copy, packed, unpacked = (directory / f".partial-{kind}" for kind in ("db", "gz", "check"))
+    # Names of its own, because a manual backup can run at the same time as the daily one.
+    token = secrets.token_hex(4)
+    copy, packed, unpacked = (
+        directory / f".partial-{token}-{kind}" for kind in ("db", "gz", "check")
+    )
     try:
-        for leftover in (copy, packed, unpacked):
-            leftover.unlink(missing_ok=True)
+        for leftover in directory.glob(".partial-*-*"):  # of a backup that was cut off
+            with suppress(FileNotFoundError):  # another backup may just have finished
+                if leftover.stat().st_mtime < time.time() - 86400:
+                    leftover.unlink()
         for path in (copy, packed, unpacked):
             path.touch(mode=0o600)  # backups hold everything, including password hashes
         with (

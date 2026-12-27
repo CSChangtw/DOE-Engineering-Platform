@@ -78,7 +78,7 @@ export function NewDesignPage({ id }: { id: string }) {
       project_id: id,
       method,
       factors,
-      design_options: buildOptions(method, form, selected.length, combined),
+      design_options: buildOptions(method, form, selected.length, method === 'D06' && process.length > 0),
     }
     const result = await post<DesignPreview>('designs/preview', request)
     // Keep the seed and the limits, so that what is saved is exactly what was previewed.

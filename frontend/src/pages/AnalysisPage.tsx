@@ -4,7 +4,7 @@ import { InterpretationCard } from '../components/InterpretationCard'
 import { SurfaceCard } from '../components/SurfaceCard'
 import { PathCard, StationaryCard } from '../components/SurfaceReading'
 import { Card, Loading, Tile, Warnings } from '../components/ui'
-import { age, by, date, MODELS, num, pValue } from '../format'
+import { age, by, date, MODELS, num, pText, pValue } from '../format'
 import { useLoad } from '../hooks'
 
 function AnovaTable({ analysis }: { analysis: Analysis }) {
@@ -143,7 +143,7 @@ function ObservationTable({ analysis }: { analysis: Analysis }) {
 function testLine(name: string, test: TestResult | null, concern: string): string {
   if (!test) return `${name}：無法檢定。`
   const verdict = test.p < 0.05 ? concern : '沒有發現明顯問題'
-  return `${name}（${test.test}）：p = ${pValue(test.p)}，${verdict}。`
+  return `${name}（${test.test}）：${pText(test.p)}，${verdict}。`
 }
 
 export function AnalysisPage({ id }: { id: string }) {

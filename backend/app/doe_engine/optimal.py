@@ -25,6 +25,7 @@ from app.doe_engine.errors import DOEError
 from app.doe_engine.factors import ContinuousFactor, check_names
 from app.doe_engine.model_matrix import model_matrix, parse_mixed
 from app.doe_engine.options import check_known, check_size, get_choice, get_int
+from app.doe_engine.rank import model_rank
 from app.statistics.regression import DEGREES
 
 MAX_CANDIDATES = 20_000
@@ -149,7 +150,7 @@ def _start(x: np.ndarray, size: int, rng: np.random.RandomState) -> list[int]:
             best = int(np.argmax(np.round(gain / gain.max(), 9)))
             chosen.append(best)
             information += np.outer(x[best], x[best])
-        if not first or np.linalg.matrix_rank(x[chosen]) == p:
+        if not first or model_rank(x[chosen]) == p:
             return chosen
         # The random points repeat each other; keep fewer of them.
         first.pop()
@@ -315,7 +316,7 @@ class PolynomialRegressionEngine(DesignEngine):
             names, list(zip(*candidates, strict=True)), categorical, model, interactions
         )
         terms = x.shape[1]
-        if np.linalg.matrix_rank(x) < terms:
+        if model_rank(x) < terms:
             raise DOEError(
                 "DOE_RANK_DEFICIENT",
                 "符合限制的組合不足以估計指定的模型；請放寬限制、擴大水準範圍或改用較簡單的模型。"

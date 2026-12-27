@@ -10,18 +10,39 @@ import { useAction, useLoad } from '../hooks'
 const WAIT = 1500
 
 export function ConversationPage({ id }: { id: string }) {
-  const { data, error, reload } = useLoad(id, () => get<AgentTask>(`agent/tasks/${id}`))
-  // The answer to a request made here, until the next reload.
+  const { data, error } = useLoad(id, () => get<AgentTask>(`agent/tasks/${id}`))
+  // What the server said after the page was loaded.
   const [newer, setNewer] = useState<AgentTask>()
+  const [lost, setLost] = useState<unknown>()
   const retry = useAction()
   const task = newer ?? data
   const running = task?.status === 'running'
 
   useEffect(() => {
     if (!running) return
-    const timer = setTimeout(() => void reload().then(() => setNewer(undefined)), WAIT)
-    return () => clearTimeout(timer)
-  }, [running, task, reload])
+    // Keep asking after a failed request: the connection may come back.
+    let active = true
+    let timer: ReturnType<typeof setTimeout>
+    const wait = () => {
+      timer = setTimeout(async () => {
+        try {
+          const latest = await get<AgentTask>(`agent/tasks/${id}`)
+          if (!active) return
+          setNewer(latest)
+          setLost(undefined)
+        } catch (caught) {
+          if (!active) return
+          setLost(caught)
+        }
+        wait()
+      }, WAIT)
+    }
+    wait()
+    return () => {
+      active = false
+      clearTimeout(timer)
+    }
+  }, [running, id])
 
   if (!task) return <Loading error={error} />
   const send = async (message: string | null) =>
@@ -56,7 +77,7 @@ export function ConversationPage({ id }: { id: string }) {
           </p>
         )}
       </div>
-      <ErrorBox error={error} />
+      <ErrorBox error={lost} />
       {task.status === 'failed' && (
         <div className="notice error" role="alert">
           <strong>{task.error}</strong>

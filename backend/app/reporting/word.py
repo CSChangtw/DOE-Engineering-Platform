@@ -130,11 +130,11 @@ def render_word(document: Document, code: str) -> bytes:
             case Bullets():
                 for item in block.items:
                     paragraph = word.add_paragraph(clean(item), style="List Bullet")
-                    paragraph.paragraph_format.space_after = Pt(2)
-                    if block.warning:
+                    if block.warning:  # the format requires shading before spacing
                         paragraph._p.get_or_add_pPr().append(
                             _element("w:shd", val="clear", color="auto", fill=WARNING)
                         )
+                    paragraph.paragraph_format.space_after = Pt(2)
             case Table():
                 if block.caption:
                     tables += 1

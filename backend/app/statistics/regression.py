@@ -26,6 +26,7 @@ import statsmodels.api as sm
 from scipy import stats
 
 from app.doe_engine.errors import DOEError
+from app.doe_engine.rank import model_rank
 from app.doe_engine.scheffe import scheffe_matrix, scheffe_terms
 
 MAX_COLUMNS = 200
@@ -260,7 +261,7 @@ def fit_model(
         *(label for term in terms for label in term.labels),
     ]
     parameters = matrix.shape[1]
-    rank = int(np.linalg.matrix_rank(matrix))
+    rank = model_rank(matrix)
     if rank < parameters:
         lost = _inseparable(matrix, labels)
         shown = "、".join(lost[:6]) + (f" 等 {len(lost)} 項" if len(lost) > 6 else "")

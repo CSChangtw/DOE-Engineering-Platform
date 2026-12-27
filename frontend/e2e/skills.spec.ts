@@ -39,3 +39,16 @@ test('an administrator edits, publishes and turns off a skill', async ({ app, pa
   await app.open('audit')
   await expect(page.getByRole('row').filter({ hasText: 'ccd 1.0.1（自訂）' }).first()).toContainText('封存')
 })
+
+test('deleting a draft returns to the version in use', async ({ app, page }) => {
+  await app.open('skills')
+  await page.getByRole('link', { name: 'taguchi', exact: true }).click()
+  await app.button('以此建立新版本').click()
+  await app.field('修改原因').fill('寫錯了')
+  await app.button('儲存草稿').click()
+  await app.button('刪除草稿').click()
+  await expect(page.getByRole('status')).toContainText('已刪除草稿')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('taguchi')
+  await expect(app.button('以此建立新版本')).toBeVisible()
+  await expect(page.getByRole('row').filter({ hasText: '寫錯了' })).toHaveCount(0)
+})

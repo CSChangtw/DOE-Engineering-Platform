@@ -623,9 +623,12 @@ class Report:
                     "note",
                 )
             )
+        labels = {n: self._factor(n) for n in coding}
+        plots = None
         if len(coding) >= 2:
-            labels = {n: self._factor(n) for n in coding}
-            png, fixed, balances = charts.surfaces(analysis, labels, with_unit(name, unit))
+            plots = charts.surfaces(analysis, labels, with_unit(name, unit))
+        if plots:
+            png, fixed, balances = plots
             held = [
                 f"{'左中右'[i] if len(fixed) == 3 else '左右'[i]}圖固定 {self._settings(f)}"
                 if len(fixed) > 1
@@ -1063,4 +1066,5 @@ def _test(name: str, test: dict[str, Any] | None, concern: str) -> str:
     if not test:
         return f"{name}：無法檢定。"
     verdict = concern if test["p"] < ALPHA else "沒有發現明顯問題"
-    return f"{name}（{test['test']}）：p = {p_value(test['p'])}，{verdict}。"
+    p = p_value(test["p"])
+    return f"{name}（{test['test']}）：p {p.replace('<', '< ') if '<' in p else f'= {p}'}，{verdict}。"

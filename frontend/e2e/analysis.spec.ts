@@ -94,3 +94,14 @@ test('every page fits a phone', async ({ app, page }) => {
     await app.expectNoSidewaysScroll()
   }
 })
+
+test('a screening design with center points can be analysed as offered', async ({ app, page }) => {
+  const names = ['A', 'B', 'C', 'D']
+  const project = await app.project(...names.map((name) => ({ name, low: 0, high: 1 })))
+  const design = await app.design(project, 'D02', { center_points: 3 })
+  await app.measure(design, (mix, i) => 30 + 5 * mix['A'] - 2 * mix['B'] + (((i * 5) % 7) - 3) * 0.1)
+  await app.open(`designs/${design}/analysis`)
+  await expect(app.field('模型')).toHaveValue('linear')
+  await app.button('執行分析').click()
+  await expect(page.getByRole('heading', { name: '變異數分析（ANOVA）' })).toBeVisible()
+})

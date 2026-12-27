@@ -86,6 +86,14 @@ def _open(content: bytes) -> list[tuple]:
         raise DOEError("DOE_INVALID_INPUT", "無法讀取檔案，請使用 .xlsx 格式。") from exc
 
 
+def _formula_rows(content: bytes, column: int) -> list[int]:
+    """Rows with a formula in the given column."""
+    workbook = load_workbook(io.BytesIO(content), read_only=True)
+    sheet = workbook["試驗數據"] if "試驗數據" in workbook.sheetnames else workbook.worksheets[0]
+    cells = sheet.iter_rows(min_col=column, max_col=column)
+    return [number for number, row in enumerate(cells, start=1) if row and row[0].data_type == "f"]
+
+
 def read_worksheet(design: Design, content: bytes) -> dict[str, Any]:
     """Return the filled rows, or reject the file listing every problem by Excel row number."""
     table = _open(content)
@@ -97,12 +105,13 @@ def read_worksheet(design: Design, content: bytes) -> dict[str, Any]:
     factors = {index[h]: name for h, name in _factor_headers(design).items() if h in index}
     runs = {run.run_order: run for run in design.runs}
 
-    rows, errors, blank, seen = [], [], 0, {}
+    rows, errors, empty, seen = [], [], set(), {}
     for number, cells in enumerate(table[1:], start=2):
         cells = [*cells, *[None] * (len(headers) - len(cells))]
         value = cells[index[VALUE]]
         if value is None or (isinstance(value, str) and not value.strip()):
-            blank += any(cell is not None for cell in cells)
+            if any(cell is not None for cell in cells):
+                empty.add(number)
             continue
 
         def problem(message: str, row: int = number) -> None:
@@ -134,6 +143,14 @@ def read_worksheet(design: Design, content: bytes) -> dict[str, Any]:
         rows.append(
             {"run_order": run.run_order, "batch": batch, "specimen": specimen, "value": value}
         )
+    if empty:
+        # A formula that no spreadsheet program has calculated yet reads as an empty cell.
+        errors += [
+            {"row": number, "reason": "量測值是公式但沒有計算結果；請用 Excel 開啟並存檔，或直接填數值"}
+            for number in _formula_rows(content, index[VALUE] + 1)
+            if number in empty
+        ]
+        errors.sort(key=lambda error: error["row"])
     if errors:
         raise DOEError(
             "DOE_INVALID_INPUT", "表單內容有誤，未匯入任何資料。",
@@ -141,4 +158,4 @@ def read_worksheet(design: Design, content: bytes) -> dict[str, Any]:
         )
     if not rows:
         raise DOEError("DOE_INVALID_INPUT", "表單沒有填寫任何量測值。")
-    return {"rows": rows, "blank_rows": blank}
+    return {"rows": rows, "blank_rows": len(empty)}
