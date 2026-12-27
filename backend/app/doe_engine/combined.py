@@ -7,7 +7,7 @@ many runs, so the points are selected for a stated model instead, as in D05:
     Scheffé terms of the components + process main effects, interactions and squares
     + every component × every process factor.
 
-This is the model of Kowalski, Cornell and Vining (2002) for the quadratic case. Candidates are
+This is the model of Kowalski, Cornell and Vining (2000) for the quadratic case. Candidates are
 the corners, edge midpoints, centroid and inner points of the mixture region, each with every
 combination of process levels.
 """

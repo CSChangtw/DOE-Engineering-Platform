@@ -103,7 +103,7 @@ POST /analysis
 
 `backend/tests/reference/reference.R` 以 R 內建函式計算參考值，測試要求相對誤差在 1e-7 以內，涵蓋係數、標準誤、p 值、信賴區間、ANOVA、失適性、VIF、AIC／BIC、預測 R² 與各項診斷：
 
-- ChemReact：兩區集中央合成設計，出自 Myers、Montgomery 與 Anderson-Cook（2009）表 7.6。
+- ChemReact：兩區集中央合成設計，出自 Myers、Montgomery 與 Anderson-Cook（2009，第 3 版）表 7.6。
 - 不平衡的類別 × 連續因子設計（自編數據）。
 - 單因子三次項加類別因子的多項式迴歸（自編數據）。
 - ChemReact 的駐點與特徵值，並與 R 套件 rsm 說明文件公布的特徵值一致。
