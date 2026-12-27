@@ -18,6 +18,7 @@ services:
       FORWARDED_ALLOW_IPS: "*"
       TOKEN_HOURS: ${TOKEN_HOURS:-12}
       BACKUP_DIR: /backups
+      REPORT_TIMEZONE: ${REPORT_TIMEZONE:-Asia/Taipei}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       AGENT_MODEL: ${AGENT_MODEL:-}
       AGENT_MONTHLY_TOKENS: ${AGENT_MONTHLY_TOKENS:-3000000}
@@ -54,6 +55,7 @@ services:
     environment:
       DATABASE_URL: sqlite:////data/doe_platform.db
       BACKUP_DIR: /backups
+      REPORT_TIMEZONE: ${REPORT_TIMEZONE:-Asia/Taipei}
       BACKUP_TIME: ${BACKUP_TIME:-02:30}
       BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-30}
       BACKUP_KEEP_MONTHS: ${BACKUP_KEEP_MONTHS:-12}

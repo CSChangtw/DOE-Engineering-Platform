@@ -25,6 +25,7 @@ from app.doe_engine.factors import check_names
 from app.doe_engine.model_matrix import largest_correlation, model_matrix, parse_mixed
 from app.doe_engine.optimal import Parsed, region_sample
 from app.doe_engine.options import check_known, check_size, get_choice, get_int
+from app.doe_engine.rank import model_rank
 
 MAX_RUNS = 100
 _MAX_CHOICES = 3000
@@ -315,7 +316,7 @@ class UniformEngine(DesignEngine):
             x = model_matrix(names, columns, categorical, model, interactions)
             simplest = model == "linear"
             if simplest or (
-                len(x) - x.shape[1] >= 3 and np.linalg.matrix_rank(x) == x.shape[1]
+                len(x) - x.shape[1] >= 3 and model_rank(x) == x.shape[1]
             ):
                 break
         diagnostics, warnings = model_diagnostics(

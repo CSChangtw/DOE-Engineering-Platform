@@ -13,7 +13,10 @@ export function AnalysisTab({ design, datasets }: { design: Design; datasets: Da
   const [useActual, setUseActual] = useState(true)
   const [key, setKey] = useState(datasets[0]?.key)
   // Two-level factors cannot support squared terms, so start such designs with a linear model.
-  const curved = design.design_matrix.some((run) => Object.values(run.coded).some((x) => Math.abs(x) !== 1))
+  // Center points alone show that there is curvature, but not which factor causes it.
+  const curved = design.design_matrix.some(
+    (run) => run.point_type !== 'center' && Object.values(run.coded).some((x) => Math.abs(x) !== 1),
+  )
   const mixture = design.details.mixture !== undefined
   // With other factors, interactions are a choice again: all of them or none.
   const combined = design.details.mixture?.components !== undefined

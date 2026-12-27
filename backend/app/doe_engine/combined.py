@@ -43,6 +43,7 @@ from app.doe_engine.optimal import (
     region_sample,
 )
 from app.doe_engine.options import check_known, check_size, get_choice, get_int
+from app.doe_engine.rank import model_rank
 from app.doe_engine.scheffe import SCHEFFE_MODELS, scheffe_terms
 from app.statistics.regression import FactorData, combined_terms
 
@@ -191,7 +192,7 @@ def generate_combined(request: DesignRequest) -> DesignResult:
         [[coded_settings[j][k] for _, j in pairs] for k in range(len(labels))],
     )
     terms = x.shape[1]
-    if np.linalg.matrix_rank(x) < terms:
+    if model_rank(x) < terms:
         raise DOEError(
             "DOE_RANK_DEFICIENT",
             "可行的配方或因子水準不足以估計指定的模型；"

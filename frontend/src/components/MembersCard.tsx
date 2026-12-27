@@ -8,7 +8,8 @@ import { Card, ErrorBox, Field, Loading } from './ui'
 
 const PROJECT_ROLES: ProjectRole[] = ['viewer', 'editor', 'owner']
 
-export function MembersCard({ projectId, role }: { projectId: string; role: ProjectRole }) {
+export function MembersCard(props: { projectId: string; role: ProjectRole; reload: () => Promise<void> }) {
+  const { projectId, role, reload } = props
   const me = useUser()
   const path = `projects/${projectId}/members`
   const members = useLoad(path, () => get<Member[]>(path))
@@ -22,6 +23,8 @@ export function MembersCard({ projectId, role }: { projectId: string; role: Proj
       await put(path, { username: name, role: value })
       setUsername('')
       await members.reload()
+      // Changing one's own role changes what the rest of the page offers.
+      if (name.trim().toLowerCase() === me.username.toLowerCase()) await reload()
     })
   const drop = (member: Member) =>
     action.run(async () => {

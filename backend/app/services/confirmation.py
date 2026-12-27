@@ -33,6 +33,7 @@ def evaluate(
         return optimizer.points([mixes.get(label, planned) for label in labels])
 
     checks, complete, passed = [], True, True
+    warnings: list[str] = []
     for index, (criterion, goal) in enumerate(
         zip(optimizer.criteria, optimizer.goals, strict=True)
     ):
@@ -52,7 +53,10 @@ def evaluate(
                 if np.isfinite(predicted):
                     check["predicted"] = float(predicted)
                     check["meets_goal"] = bool(goal.accepts(np.array([predicted]))[0])
-                    passed &= check["meets_goal"]
+                else:
+                    check["meets_goal"] = False
+                    warnings.append(f"「{check['name']}」的公式在實際配比下無法計算，視為不符合要求。")
+                passed &= check["meets_goal"]
             continue
 
         grouped: dict[str, list[float]] = {}
@@ -88,7 +92,6 @@ def evaluate(
         checks[-1] = check
         passed &= check["inside"] and check["meets_goal"]
 
-    warnings = []
     for label, actual in mixes.items():
         warnings += deviation_warnings(f"拌次 {label} ", actual, planned, optimizer.coding)
         if not optimizer.inside(points([label]))[0]:

@@ -19,6 +19,7 @@ from app.doe_engine.errors import DOEError
 from app.doe_engine.factors import check_names
 from app.doe_engine.mixture import parse_component
 from app.doe_engine.model_matrix import model_matrix, parse_mixed
+from app.doe_engine.rank import model_rank
 from app.doe_engine.registry import METHODS, generate_design
 
 RULES_VERSION = "1.2.0"
@@ -355,7 +356,7 @@ class Recommender:
                 "DOE_RANK_DEFICIENT",
                 f"{len(rows)} 次試驗不足以估計模型的 {matrix.shape[1]} 項。",
             )
-        if np.linalg.matrix_rank(matrix) < matrix.shape[1]:
+        if model_rank(matrix) < matrix.shape[1]:
             raise DOEError(
                 "DOE_RANK_DEFICIENT",
                 "試驗的水準或組合不足以估計二次模型。"

@@ -101,12 +101,18 @@ def _members(session: SessionDep, project: Project) -> list[MemberRead]:
 
 
 def _keep_an_owner(session: SessionDep, member: ProjectMember) -> None:
-    owners = session.scalar(
-        select(func.count()).where(
-            ProjectMember.project_id == member.project_id, ProjectMember.role == "owner"
+    others = session.scalar(
+        select(func.count())
+        .select_from(ProjectMember)
+        .join(User, User.id == ProjectMember.user_id)
+        .where(
+            ProjectMember.project_id == member.project_id,
+            ProjectMember.user_id != member.user_id,
+            ProjectMember.role == "owner",
+            User.active,  # someone who cannot sign in cannot look after the project
         )
     )
-    if member.role == "owner" and owners == 1:
+    if member.role == "owner" and not others:
         raise DOEError("DOE_INVALID_INPUT", "專案至少需要一位負責人，請先指定其他負責人。")
 
 

@@ -6,6 +6,7 @@ from typing import Any
 import numpy as np
 
 from app.doe_engine.errors import DOEError
+from app.doe_engine.rank import model_rank
 
 
 def quadratic_model_matrix(coded: np.ndarray) -> np.ndarray:
@@ -39,7 +40,7 @@ def model_diagnostics(
 ) -> tuple[dict[str, Any], list[str]]:
     """Diagnose one replicate of a design; reject it if the model is not estimable."""
     terms = matrix.shape[1]
-    rank = int(np.linalg.matrix_rank(matrix))
+    rank = model_rank(matrix)
     if rank < terms:
         raise DOEError(
             "DOE_RANK_DEFICIENT",

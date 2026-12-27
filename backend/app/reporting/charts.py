@@ -11,6 +11,7 @@ from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.colors import LinearSegmentedColormap
 from matplotlib.figure import Figure
 
+from app.doe_engine.errors import DOEError
 from app.models import Analysis, SignalAnalysis
 from app.reporting.fonts import font_files
 from app.services.prediction import response_surface
@@ -97,8 +98,9 @@ def surface_pairs(analysis: Analysis) -> list[tuple[str, str]]:
     names = list(analysis.result["coding"])
     size = dict.fromkeys(names, 0.0)
     for row in analysis.result["coefficients"]:
+        factors = {part.rstrip("²³") for part in row["term"].split("×")}
         for name in names:
-            if name in row["term"]:
+            if name in factors or row["term"] in (f"{name}²", f"{name}³", name):
                 size[name] = max(size[name], abs(row["estimate"]))
     # The coefficients of a mixture's components matter only relative to each other.
     components = analysis.result.get("mixture", {}).get("components", [])
@@ -117,10 +119,22 @@ def surface_pairs(analysis: Analysis) -> list[tuple[str, str]]:
 
 def surfaces(
     analysis: Analysis, labels: dict[str, str], quantity: str
-) -> tuple[bytes, list[dict[str, Any]], list[str | None]]:
-    """Contour plots, with the factors held fixed and, in mixtures, the balance of each."""
-    pairs = surface_pairs(analysis)[:MAX_SURFACES]
-    results = [response_surface(analysis, x, y, {}) for x, y in pairs]
+) -> tuple[bytes, list[dict[str, Any]], list[str | None]] | None:
+    """Contour plots, with the factors held fixed and, in mixtures, the balance of each.
+
+    None if every combination in all of the plots would break a constraint.
+    """
+    pairs, results = [], []
+    for x, y in surface_pairs(analysis):
+        try:
+            results.append(response_surface(analysis, x, y, {}))
+        except DOEError:  # nothing feasible at the average of the other factors
+            continue
+        pairs.append((x, y))
+        if len(pairs) == MAX_SURFACES:
+            break
+    if not pairs:
+        return None
     grids = [np.array(r["predicted"], dtype=float) for r in results]
     low = min(np.nanmin(grid) for grid in grids)
     high = max(np.nanmax(grid) for grid in grids)

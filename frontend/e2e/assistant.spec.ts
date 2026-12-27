@@ -46,3 +46,22 @@ test('a failed answer is explained and can be retried', async ({ app, page }) =>
   await expect(page.getByLabel('提案')).toContainText('不採用')
   expect(await app.api(`projects/${project}/factors`)).toEqual([])
 })
+
+test('waiting for an answer survives a lost connection', async ({ app, page }) => {
+  const project = await app.project()
+  const { task_id } = await app.api('agent/tasks', { project_id: project, message: '請規劃' })
+  await expect.poll(async () => (await app.api(`agent/tasks/${task_id}`)).status).toBe('idle')
+  let calls = 0
+  await page.route(`**/api/v1/agent/tasks/${task_id}`, async (route) => {
+    calls++
+    if (calls === 2) return route.abort()
+    const response = await route.fetch()
+    const task = await response.json()
+    await route.fulfill({ response, json: calls === 1 ? { ...task, status: 'running', entries: [] } : task })
+  })
+  await app.open(`assistant/${task_id}`)
+  await expect(page.getByText('AI 助理處理中')).toBeVisible()
+  await expect(page.getByRole('alert')).toContainText('無法連線到伺服器')
+  await expect(page.getByLabel('提案')).toContainText('待您確認')
+  await expect(page.getByRole('alert')).toHaveCount(0)
+})

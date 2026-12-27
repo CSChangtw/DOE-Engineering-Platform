@@ -38,11 +38,13 @@ export function SkillPage({ id }: { id: string }) {
   if (!data) return <Loading error={error} />
   const { skill, shown } = data
   const path = `skills/${id}/versions/${shown.version_id}`
-  const change = (done: string, work: () => Promise<unknown>, next: string | undefined = shown.version_id) =>
+  const change = (done: string, work: () => Promise<unknown>, gone = false) =>
     void action.run(async () => {
       setMessage('')
       await work()
       setMessage(done)
+      // Stay on this version, or go back to the current one if it no longer exists.
+      const next = gone ? undefined : shown.version_id
       if (next === chosen) await reload()
       else setChosen(next)
     })
@@ -177,7 +179,7 @@ export function SkillPage({ id }: { id: string }) {
                   disabled={action.busy}
                   onClick={() => {
                     if (window.confirm(`確定要刪除草稿 ${shown.version} 嗎？`))
-                      change('已刪除草稿。', () => remove(path), undefined)
+                      change('已刪除草稿。', () => remove(path), true)
                   }}
                 >
                   刪除草稿
