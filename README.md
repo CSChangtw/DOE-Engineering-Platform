@@ -147,3 +147,7 @@ npm run e2e                        # 用瀏覽器實際操作網頁
 ## 回報問題
 
 請在 [Issues](https://github.com/CSChangtw/DOE-Engineering-Platform/issues) 說明操作步驟與錯誤訊息。這個專案是公開的，請先移除真實試驗數據、客戶資料與金鑰。
+
+## 授權
+
+本專案採用 [MIT 授權條款](LICENSE)，著作權人為 CSChangtw。使用、修改或散布時，請保留著作權與授權聲明。安裝時下載的第三方套件，依各自的授權條款。
