@@ -56,7 +56,7 @@ SITE_TLS=tls /certs/site.crt /certs/site.key
 - 狀態：管理員可在「操作紀錄」頁查看；備份異常時，管理員的專案列表會出現警告。失敗後每 10 分鐘重試。
 - 內容：全部專案、數據、報告、帳號與操作紀錄。不包含 `.env` 與憑證。
 
-設定值見 `.env.example`。
+設定值見 `.env.example`。備份時間用 `BACKUP_TIME` 調整，時區用 `REPORT_TIMEZONE`（報告也使用同一個時區）；修改後執行 `docker compose up -d`。
 
 **請把備份放到另一台設備。** 預設位置與資料庫在同一顆硬碟，硬碟故障或勒索軟體會同時毀掉兩者。可以把 `BACKUP_PATH` 設為網路磁碟或外接硬碟，或定期複製 `backups` 資料夾。備份檔沒有加密，請保存在受控管的位置。
 
