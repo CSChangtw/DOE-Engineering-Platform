@@ -10,6 +10,7 @@ from typing import Any
 import numpy as np
 
 from app.doe_engine.constraints import feasible, parse_constraint
+from app.statistics.significance import is_significant
 
 STEPS = 6
 STEP = 0.5
@@ -146,7 +147,7 @@ def steepest_path(
     p_values = {row["term"]: row["p"] for row in result["coefficients"]}
     return {
         "base_factor": names[strongest],
-        "significant": any((p_values[name] or 1) < 0.05 for name in names),
+        "significant": any(is_significant(p_values[name]) for name in names),
         "ascent": walk(1),
         "descent": walk(-1),
     }

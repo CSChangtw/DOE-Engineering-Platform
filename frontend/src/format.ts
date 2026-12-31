@@ -20,6 +20,7 @@ export const date = (iso: string) =>
   new Date(iso).toLocaleString('zh-TW', { dateStyle: 'medium', timeStyle: 'short' })
 
 export const METHOD_NAMES: Record<string, string> = {
+  D00: '登錄的既有試驗',
   D01: '全因子設計',
   D02: '部分因子設計',
   D03: '田口式設計',
@@ -41,6 +42,7 @@ export const POINT_TYPES: Record<string, string> = {
   blend: '混合點',
   optimal: '最適點',
   uniform: '均勻點',
+  recorded: '登錄的組合',
 }
 
 export const MODELS: Record<string, string> = {

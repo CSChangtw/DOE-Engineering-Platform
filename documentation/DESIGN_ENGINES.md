@@ -22,9 +22,10 @@ result.metadata  # 種子、引擎版本、診斷資訊、warnings
 
 | ID（別名） | 因子 | 專用選項 |
 |---|---|---|
+| D00 `recorded` | 1 個以上；連續或類別 | `runs` |
 | D01 `full_factorial` | 1 個以上；連續（`levels` 或 `low`/`high`）、類別（`levels`） | 無 |
 | D02 `fractional_factorial` | 3–10 個，每個因子兩個水準；連續（`low`/`high`）或類別 | `fraction`、`center_points`（預設 0，因子須全為連續） |
-| D03 `taguchi` | 每個因子 2–5 個水準，連續或類別 | `array`、`columns` |
+| D03 `taguchi` | 每個因子 2–5 個水準，連續或類別 | `array`、`columns`、`level_order` |
 | D04 `orthogonal_regression` | 2–8 個連續因子 | `order`、`center_points`（預設 3）、`fraction`、`scaling` |
 | D05 `polynomial_regression` | 1–8 個，連續（可指定 `levels`）或類別 | `model`、`interactions`、`criterion`、`runs`、`repeats`、`candidate_levels` |
 | D06 `mixture` | 3–8 個配方成分 | `design`、`total`、`degree`、`model`、`center_points`、`axial_points`、`edge_points` |
@@ -37,6 +38,14 @@ result.metadata  # 種子、引擎版本、診斷資訊、warnings
 - `scaling`：`circumscribed`（預設，`low`/`high` 為因子點，軸點會超出）或 `inscribed`（整個設計縮進 `low`/`high` 內）。使用 `inscribed` 時，編碼值與實際值的換算以 `metadata["coding"]` 為準。
 - `fraction`：k=5–8 可用 1，k=8 另可用 2；皆為解析度 V 以上。
 
+### D00 登錄既有試驗
+
+- 用於已經做過或文獻中的試驗。`runs` 為每組的因子值，例如 `[{"水膠比": 0.24, "砂率": 32}, …]`；系統照原樣與原順序保存，不產生、不移動也不隨機化。
+- 每個因子至少要有兩個不同的值；類別因子的值必須是已設定的水準。相同配比出現多次時，視為獨立重複的試驗。
+- 編碼值以登錄的最小與最大值為 −1 與 +1。`metadata["suggested_model"]` 是保留 3 個以上殘差自由度時，這些組合能估計的最大模型。
+- 因子互相混淆、數值超出因子範圍，或組合不符合因子之間的限制時，只提出警告，不會拒絕。
+- 不支援配方成分，也不是十種設計方法之一。AI 助理不可代為登錄。
+
 ### D02 部分因子
 
 - `fraction` 為 p，試驗次數是 2^(k−p)。預設採用解析度 IV 以上的最小設計；3 個因子只能到解析度 III。
@@ -46,6 +55,7 @@ result.metadata  # 種子、引擎版本、診斷資訊、warnings
 
 - 可用：L4(2^3)、L8(2^7)、L9(3^4)、L12(2^11)、L16(2^15)、L16(4^5)、L18(2^1×3^7)、L25(5^6)、L27(3^13)。`array` 預設 `auto`，選能容納所有因子的最小直交表。
 - `columns` 可依因子順序指定欄號。未指定時，優先選主效應不與二因子交互作用混淆的欄位；因子較多時無法避免。
+- `level_order`：`given` 以因子 `levels` 的順序作為水準 1、2、3；`sorted` 將數值由小到大排列。以 API 或網頁建立時預設 `given`，與文獻的水準表一致；直接呼叫引擎時預設 `sorted`，讓舊設計能重現。
 - 不支援虛擬水準、外側直交表與點線圖指定交互作用。
 
 ### D04 迴歸正交設計

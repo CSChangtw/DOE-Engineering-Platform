@@ -67,7 +67,7 @@ export function FactorForm({ projectId, onAdded }: { projectId: string; onAdded:
           <>
             <Field label="低水準">{input('low', '0.35', true)}</Field>
             <Field label="高水準">{input('high', '0.50', true)}</Field>
-            <Field label="各水準（選填）" hint="全因子或田口設計需要三個以上水準時填寫，以逗號分隔">
+            <Field label="各水準（選填）" hint="全因子或田口設計需要三個以上水準時填寫，以逗號分隔；田口設計以第一個為水準 1">
               {input('levels', '0.35, 0.40, 0.45')}
             </Field>
             <Field label="可行下限（選填）" hint="材料或施工的實際界限">

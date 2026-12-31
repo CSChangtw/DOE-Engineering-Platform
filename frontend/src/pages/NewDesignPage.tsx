@@ -17,10 +17,12 @@ import { RunTable } from '../components/RunTable'
 import { Card, ErrorBox, Field, Loading, Warnings } from '../components/ui'
 import { buildOptions, DEFAULTS, formFrom, type DesignForm } from '../designOptions'
 import { METHOD_NAMES, MODELS, roman } from '../format'
+import { parseRuns } from '../recordedRuns'
 import { go, useAction, useLoad } from '../hooks'
 import { describeFactor } from './ProjectPage'
 
 const HINTS: Record<string, string> = {
+  D00: '輸入已經做過、或文獻中的試驗配比，不由系統產生。登錄後可照常輸入數據、分析與最佳化。',
   D01: '所有水準的完整組合。適合因子少，或含類別因子的情況。',
   D02: '3–10 個因子，每個因子兩個水準。只做全因子的一部分，適合從許多因子中篩選重要的。',
   D03: '用標準直交表以較少試驗比較各因子的水準，可做 S/N 比分析。適合每個因子 2–5 個水準。',
@@ -47,6 +49,7 @@ export function NewDesignPage({ id }: { id: string }) {
   const [picked, setMethod] = useState<string>()
   const [form, setForm] = useState(DEFAULTS)
   const [preview, setPreview] = useState<{ request: DesignRequest; result: DesignPreview }>()
+  const [recorded, setRecorded] = useState({ text: '', byLevel: false })
   const action = useAction()
   // Set when a recommendation is adopted: its preview appears far below the button.
   const reveal = useRef(false)
@@ -58,6 +61,7 @@ export function NewDesignPage({ id }: { id: string }) {
     method === 'D06' ? mixtures.length > 0 : factor.type !== 'mixture'
   const selected = data.factors.filter((factor) => usable(factor) && !excluded.includes(factor.factor_id))
   const process = selected.filter((factor) => factor.type !== 'mixture')
+  const recording = method === 'D00'
   const combined = method === 'D06' && process.length > 0
   const limits = data.constraints.filter(({ terms }) =>
     Object.keys(terms).every((name) => selected.some((factor) => factor.name === name)),
@@ -78,7 +82,10 @@ export function NewDesignPage({ id }: { id: string }) {
       project_id: id,
       method,
       factors,
-      design_options: buildOptions(method, form, selected.length, method === 'D06' && process.length > 0),
+      design_options:
+        method === 'D00'
+          ? { runs: parseRuns(recorded.text, factors, recorded.byLevel) }
+          : buildOptions(method, form, selected.length, method === 'D06' && process.length > 0),
     }
     const result = await post<DesignPreview>('designs/preview', request)
     // Keep the seed and the limits, so that what is saved is exactly what was previewed.
@@ -159,9 +166,9 @@ export function NewDesignPage({ id }: { id: string }) {
                   setPreview(undefined)
                 }}
               >
-                {['D10', 'D09', 'D08', 'D04', 'D05', 'D07', 'D01', 'D02', 'D03', 'D06'].map((key) => (
+                {['D10', 'D09', 'D08', 'D04', 'D05', 'D07', 'D01', 'D02', 'D03', 'D06', 'D00'].map((key) => (
                   <option key={key} value={key}>
-                    {METHOD_NAMES[key]}
+                    {key === 'D00' ? '登錄既有試驗配比' : METHOD_NAMES[key]}
                   </option>
                 ))}
               </select>
@@ -175,13 +182,13 @@ export function NewDesignPage({ id }: { id: string }) {
                 />
               </Field>
             )}
-            <Field label="整組重複次數" hint="每次重複都要重新拌和">
+            {!recording && <Field label="整組重複次數" hint="每次重複都要重新拌和">
               <input
                 inputMode="numeric"
                 value={form.replicates}
                 onChange={(e) => update({ replicates: e.target.value })}
               />
-            </Field>
+            </Field>}
             {method === 'D02' && fractions.length > 0 && (
               <Field label="試驗規模" hint="解析度越高，效應之間的混淆越少">
                 <select value={form.screening} onChange={(e) => update({ screening: e.target.value })}>
@@ -363,7 +370,38 @@ export function NewDesignPage({ id }: { id: string }) {
               </>
             )}
           </div>
-          <details>
+          {recording && (
+            <>
+              <Field
+                label="試驗配比"
+                hint={`每列一組，欄位依序為：${selected.map((factor) => factor.name).join('、')}。可直接從 Excel 貼上；有標題列時依名稱對應，其他欄位會略過。`}
+              >
+                <textarea
+                  rows={10}
+                  value={recorded.text}
+                  onChange={(e) => {
+                    setRecorded({ ...recorded, text: e.target.value })
+                    setPreview(undefined)
+                  }}
+                />
+              </Field>
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={recorded.byLevel}
+                  onChange={(e) => {
+                    setRecorded({ ...recorded, byLevel: e.target.checked })
+                    setPreview(undefined)
+                  }}
+                />
+                <span>
+                  填的是水準代號（1、2、3），不是實際數值
+                  <small>代號 1 是因子設定中列出的第一個水準；預覽會顯示換算後的配比，請核對。</small>
+                </span>
+              </label>
+            </>
+          )}
+          {!recording && <details>
             <summary>進階選項</summary>
             {(method === 'D05' || combined) && (
               <label className="check">
@@ -412,7 +450,7 @@ export function NewDesignPage({ id }: { id: string }) {
                 </Field>
               </div>
             )}
-          </details>
+          </details>}
           <div className="actions">
             <button className="primary" disabled={action.busy || selected.length === 0}>
               預覽設計

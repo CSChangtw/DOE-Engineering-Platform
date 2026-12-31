@@ -54,7 +54,7 @@ export function DesignDetails({ details }: { details: DesignPreview['details'] }
     <>
       {details.constraints && (
         <p className="note">
-          所有試驗組合都符合限制：{details.constraints.map((item) => item.label).join('；')}。
+          {details.outside_constraints ? '部分登錄的組合不符合限制' : '所有試驗組合都符合限制'}：{details.constraints.map((item) => item.label).join('；')}。
         </p>
       )}
       <MethodDetails details={details} />

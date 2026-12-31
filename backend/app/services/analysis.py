@@ -16,7 +16,7 @@ from app.statistics.descriptive import describe
 from app.statistics.regression import DEGREES, FactorData, fit_model
 from app.statistics.surface import canonical_analysis, steepest_path
 
-ANALYSIS_VERSION = "1.6.0"
+ANALYSIS_VERSION = "1.7.0"
 
 
 def batch_observations(

@@ -12,6 +12,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from app.db.base import as_utc
+from app.doe_engine.registry import RECORDED
 from app.models import Analysis, Design, Project, SignalAnalysis
 from app.reporting import charts
 from app.reporting.document import (
@@ -28,12 +29,13 @@ from app.schemas.mix import MixRead
 from app.schemas.optimization import OptimizationRead
 from app.services.interpretation import interpret
 from app.statistics.regression import BLEND
+from app.statistics.significance import ALPHA, is_significant
 
 TIMEZONE = ZoneInfo(os.getenv("REPORT_TIMEZONE", "Asia/Taipei"))
-ALPHA = 0.05
 SPECIMENS_PER_ROW = 12
 
 METHODS = {
+    "D00": "登錄的既有試驗",
     "D01": "全因子設計",
     "D02": "部分因子設計",
     "D03": "田口式設計",
@@ -68,6 +70,7 @@ POINT_TYPES = {
     "blend": "混合點",
     "optimal": "最適點",
     "uniform": "均勻點",
+    "recorded": "登錄的組合",
 }
 GOALS = {"maximize": "越高越好", "minimize": "越低越好", "target": "接近目標值", "range": "限制範圍"}
 CONSTRUCTIONS = {
@@ -240,7 +243,7 @@ class Report:
                 terms = [
                     row["source"]
                     for row in result["anova"]
-                    if row["source"] not in TOTALS and row["p"] is not None and row["p"] < ALPHA
+                    if row["source"] not in TOTALS and is_significant(row["p"])
                 ]
                 text += (
                     f"；達統計顯著（p < {ALPHA}）的項目："
@@ -304,7 +307,12 @@ class Report:
                 rows,
             ),
             Paragraph(
-                f"設計方法為{METHODS[design.method_id]}，共 {design.design_size} 次試驗，包含"
+                (
+                    "試驗組合由使用者登錄，不是系統產生"
+                    if design.method_id == RECORDED
+                    else f"設計方法為{METHODS[design.method_id]}"
+                )
+                + f"，共 {design.design_size} 次試驗，包含"
                 + "、".join(f"{POINT_TYPES.get(k, k)} {n} 次" for k, n in points.items())
                 + (f"。試驗順序已隨機化，亂數種子為 {seed}" if seed is not None else "")
                 + "。完整試驗矩陣見附錄 A。"
@@ -313,7 +321,11 @@ class Report:
         constraints = design.details.get("constraints", [])
         if constraints:
             self.add(
-                Paragraph("因子之間的限制（所有試驗組合都符合）："),
+                Paragraph(
+                    "因子之間的限制（部分登錄的組合不符合，見注意事項）："
+                    if design.details.get("outside_constraints")
+                    else "因子之間的限制（所有試驗組合都符合）："
+                ),
                 Bullets([item["label"] for item in constraints]),
             )
         self._method_details()
@@ -522,7 +534,7 @@ class Report:
                         *[""] * (depth - len(factor["levels"])),
                         num(factor["delta"]),
                         factor["rank"],
-                        num(factor["best"]),
+                        _best(factor),
                     ]
                     for factor in result["factors"]
                 ],
@@ -750,7 +762,7 @@ class Report:
                         ""
                         if row.get("p") is None
                         else "顯著"
-                        if row["p"] < ALPHA
+                        if is_significant(row["p"])
                         else "不顯著",
                     ]
                     for row in rows
@@ -1062,9 +1074,17 @@ class Report:
         return rows
 
 
+def _best(factor: dict[str, Any]) -> str:
+    """Level(s) with the highest ratio; analyses made before ties were noted have no `ties`."""
+    ties = factor.get("ties") or [factor["best"]]
+    if len(ties) == len(factor["levels"]):
+        return "無差異"
+    return "、".join(num(level) for level in ties) + ("（並列）" if len(ties) > 1 else "")
+
+
 def _test(name: str, test: dict[str, Any] | None, concern: str) -> str:
     if not test:
         return f"{name}：無法檢定。"
-    verdict = concern if test["p"] < ALPHA else "沒有發現明顯問題"
+    verdict = concern if is_significant(test["p"]) else "沒有發現明顯問題"
     p = p_value(test["p"])
     return f"{name}（{test['test']}）：p {p.replace('<', '< ') if '<' in p else f'= {p}'}，{verdict}。"

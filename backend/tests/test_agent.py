@@ -353,3 +353,17 @@ def test_signal_analysis(client, project, ai):
     assert actions(task)[0]["result_id"] == "SNR-0001" and actions(task)[1]["status"] == "done"
     sent = json.loads(results(ai.requests[-1])[0]["content"])["result"]
     assert sent["replication"] == "batch" and sent["optimum"]
+
+
+def test_finished_runs_are_entered_by_the_user(client, project, ai):
+    runs = {"runs": [{"水膠比": 0.35, "爐石粉": 20}, {"水膠比": 0.5, "爐石粉": 60}]}
+    ok(client.post(f"projects/{project}/factors", json=FACTORS[0]), 201)
+    ok(client.post(f"projects/{project}/factors", json=FACTORS[1]), 201)
+    ai.replies = [
+        [use("preview_design", method="D00", design_options=runs),
+         use("propose_design", method="recorded", design_options=runs)],
+        "請在網頁登錄。",
+    ]
+    task = ask(client)
+    assert [action["status"] for action in actions(task)] == ["error", "error"]
+    assert ok(client.get(f"designs?project_id={project}")) == []

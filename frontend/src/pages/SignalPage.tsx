@@ -14,6 +14,14 @@ const REPLICATION = {
 
 const level = (value: number | string) => (typeof value === 'number' ? num(value, 6) : value)
 
+type LevelFactor = SignalAnalysis['result']['factors'][number]
+
+function bestLevels(factor: LevelFactor): string {
+  const ties = factor.ties?.length ? factor.ties : [factor.best]
+  if (ties.length === factor.levels.length) return '無差異'
+  return ties.map(level).join('、') + (ties.length > 1 ? '（並列）' : '')
+}
+
 function LevelChart({ analysis, design }: { analysis: SignalAnalysis; design: Design }) {
   const chart = useMemo(() => {
     const { factors, runs } = analysis.result
@@ -82,7 +90,7 @@ export function SignalPage({ id }: { id: string }) {
         {by(analysis.created_by)}
       </p>
       <div className="tiles">
-        <Tile label="影響最大的因子" value={ranked[0].name} hint={`變異量 Δ ${num(ranked[0].delta, 3)} dB`} />
+        <Tile label="影響最大的因子" value={ranked.filter((factor) => factor.rank === 1).map((factor) => factor.name).join('、')} hint={`變異量 Δ ${num(ranked[0].delta, 3)} dB`} />
         <Tile label="建議組合的預測 S/N 比" value={`${num(optimum.signal_to_noise)} dB`} hint="模型預測值，非實測" />
         <Tile label="建議組合的預測平均" value={num(optimum.mean)} hint="模型預測值，非實測" />
       </div>
@@ -137,7 +145,7 @@ export function SignalPage({ id }: { id: string }) {
                   })}
                   <td className="number">{num(factor.delta, 3)}</td>
                   <td className="number">{factor.rank}</td>
-                  <td>{level(factor.best)}</td>
+                  <td>{bestLevels(factor)}</td>
                 </tr>
               ))}
             </tbody>

@@ -12,7 +12,7 @@ from app.doe_engine.base import DesignEngine, DesignRequest, DesignResult
 from app.doe_engine.errors import DOEError
 from app.doe_engine.factors import ContinuousFactor, check_names, is_number
 from app.doe_engine.full_factorial import factor_levels
-from app.doe_engine.options import check_known, check_size, get_int
+from app.doe_engine.options import check_known, check_size, get_choice, get_int
 
 Array = list[tuple[int, ...]]
 
@@ -115,17 +115,23 @@ class TaguchiEngine(DesignEngine):
 
     def generate(self, request: DesignRequest) -> DesignResult:
         options = request.options
-        check_known(options, {"array", "columns"})
+        check_known(options, {"array", "columns", "level_order"})
         check_names(request.factors, minimum=2)
         names = [factor["name"] for factor in request.factors]
         levels = [factor_levels(factor) for factor in request.factors]
+        if get_choice(options, "level_order", "sorted", ("sorted", "given")) == "given":
+            # Level 1 of the array is the first level the user listed, as in published tables.
+            levels = [
+                list(factor["levels"]) if factor.get("levels") else values
+                for factor, values in zip(request.factors, levels, strict=True)
+            ]
         counts = [len(values) for values in levels]
         array, columns = self._choose(options, counts)
         table = ARRAYS[array]
         check_size(options, len(table))
 
         scales = {
-            name: ContinuousFactor(name, values[0], values[-1])
+            name: ContinuousFactor(name, min(values), max(values))
             for name, values in zip(names, levels, strict=True)
             if is_number(values[0])
         }

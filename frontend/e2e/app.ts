@@ -2,7 +2,7 @@ import { expect, test as base, type Locator, type Page } from '@playwright/test'
 
 export const ADMIN = { username: 'boss', password: 'correct horse 42' }
 export type Mix = Record<string, number>
-type Factor = { name: string; type?: string; unit?: string; low?: number; high?: number; levels?: string[] }
+type Factor = { name: string; type?: string; unit?: string; low?: number; high?: number; levels?: (string | number)[] }
 
 export const WB: Factor = { name: '水膠比', low: 0.35, high: 0.5 }
 export const SLAG: Factor = { name: '爐石粉', unit: '%', low: 20, high: 60 }

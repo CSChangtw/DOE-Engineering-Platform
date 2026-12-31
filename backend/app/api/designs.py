@@ -13,7 +13,7 @@ from app.doe_engine.assembly import ENGINE_VERSION
 from app.doe_engine.base import DesignRequest, DesignResult
 from app.doe_engine.constraints import check_against_factors, parse_constraint
 from app.doe_engine.errors import DOEError
-from app.doe_engine.registry import METHODS, generate_design, resolve_method
+from app.doe_engine.registry import NAMES, generate_design, resolve_method
 from app.models import Design, DesignRun, Factor, FactorConstraint, Project
 from app.schemas.constraint import ConstraintCreate
 from app.schemas.design import (
@@ -51,7 +51,7 @@ def _summary_fields(design: Design) -> dict[str, Any]:
         "design_id": public_id(Design, design.id),
         "project_id": public_id(Project, design.project_id),
         "method_id": design.method_id,
-        "method": METHODS[design.method_id],
+        "method": NAMES[design.method_id],
         "design_size": design.design_size,
         "random_seed": design.details["random_seed"],
         "engine_version": design.engine_version,
@@ -131,7 +131,7 @@ def _check_model_order(method_id: str, model_order: int | None) -> None:
         raise DOEError(
             "DOE_MODEL_INVALID",
             "此設計方法不支援指定的模型階數。",
-            method=METHODS[method_id],
+            method=NAMES[method_id],
             model_order=model_order,
         )
 
@@ -146,6 +146,9 @@ def _generate(body: DesignCreate, session: SessionDep) -> tuple[Project, Generat
         factors = [factor.model_dump(exclude_none=True) for factor in body.factors]
     options = dict(body.design_options)
     seed = options.pop("random_seed", None)
+    if method_id == "D03":
+        # Recorded with the design: those made before this option used sorted levels.
+        options.setdefault("level_order", "given")
     constraints = _constraints(session, project, body.constraints, factors)
     result = generate_design(method_id, DesignRequest(factors, options, seed, constraints))
     return project, Generated(method_id, factors, options, result, constraints)

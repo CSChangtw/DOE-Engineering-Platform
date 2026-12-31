@@ -206,6 +206,8 @@ export interface DesignPreview {
   warnings: string[]
   constraints: ConstraintSpec[]
   details: {
+    /** How many recorded combinations break the limits below. */
+    outside_constraints?: number
     /** Limits that every run was checked against. */
     constraints?: (ConstraintSpec & { label: string })[]
     diagnostics?: ModelDiagnostics
@@ -531,6 +533,8 @@ export interface SignalAnalysis extends SignalSummary {
       delta: number
       rank: number
       best: Setting
+      /** Levels sharing the highest ratio; absent in analyses made before ties were noted. */
+      ties?: Setting[]
     }[]
     anova: (AnovaRow & { contribution: number | null })[]
     optimum: { settings: Record<string, Setting>; signal_to_noise: number; mean: number; tested: boolean }

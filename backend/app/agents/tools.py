@@ -20,7 +20,7 @@ from app.api.ids import get_by_public_id, public_id
 from app.api.outdated import outdated_notes
 from app.doe_engine.constraints import parse_constraint
 from app.doe_engine.errors import DOEError
-from app.doe_engine.registry import resolve_method
+from app.doe_engine.registry import RECORDED, resolve_method
 from app.models import (
     Analysis,
     Confirmation,
@@ -349,7 +349,16 @@ def _recommend(session: Session, project: Project, body: RecommendInput) -> Read
     return Reading("依研究目的比較設計方法", result)
 
 
+def _check_method(method: str) -> None:
+    if resolve_method(method) == RECORDED:
+        raise DOEError(
+            "DOE_METHOD_NOT_SUPPORTED",
+            "既有試驗的配比必須由使用者在網頁的「產生新設計」登錄，AI 不可代填。",
+        )
+
+
 def _preview(session: Session, project: Project, body: PreviewInput) -> Reading:
+    _check_method(body.method)
     request = DesignCreate(
         project_id=public_id(Project, project.id), **body.model_dump(exclude_unset=True)
     )
@@ -459,6 +468,7 @@ def _add_constraint(session: Session, project: Project, body: dict[str, Any]):
 
 
 def _propose_design(session: Session, project: Project, body: ProposeDesign) -> Proposal:
+    _check_method(body.method)
     factors = designs._project_factors(session, project)
     if body.factor_names is not None:
         unknown = sorted(set(body.factor_names) - {factor["name"] for factor in factors})

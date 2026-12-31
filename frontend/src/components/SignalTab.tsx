@@ -5,7 +5,7 @@ import { go, useAction, useLoad } from '../hooks'
 import type { Dataset } from '../measurements'
 import { Card, ErrorBox, Field, Loading } from './ui'
 
-export const SIGNAL_METHODS = ['D01', 'D02', 'D03']
+export const SIGNAL_METHODS = ['D00', 'D01', 'D02', 'D03']
 
 /** Taguchi's signal-to-noise analysis: start one, or open an earlier one. */
 export function SignalTab({ design, datasets }: { design: Design; datasets: Dataset[] }) {
