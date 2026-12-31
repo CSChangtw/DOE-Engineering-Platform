@@ -9,6 +9,9 @@ from scipy import stats
 
 from app.doe_engine.errors import DOEError
 
+# Ratios closer than this (dB) differ only by rounding.
+_SAME = 1e-9
+
 GOALS = ("larger", "smaller", "nominal")
 
 
@@ -34,9 +37,13 @@ def signal_to_noise(values: Sequence[float], goal: str) -> float:
 
 
 def analyse_levels(
-    names: list[str], settings: list[dict[str, Any]], groups: list[list[float]], goal: str
+    names: list[str], settings: list[dict[str, Any]], groups: list[list[float]], goal: str,
+    order: dict[str, list[Any]] | None = None,
 ) -> dict[str, Any]:
-    """`settings` are the distinct combinations of an orthogonal design, `groups` their data."""
+    """`settings` are the distinct combinations of an orthogonal design, `groups` their data.
+
+    `order` lists the levels of the factors whose levels have no numeric order.
+    """
     ratios = np.array([signal_to_noise(group, goal) for group in groups])
     means = np.array([np.mean(group) for group in groups])
     n, grand = len(ratios), float(ratios.mean())
@@ -48,6 +55,8 @@ def analyse_levels(
         levels[name] = list(dict.fromkeys(column))
         if all(isinstance(level, (int, float)) for level in levels[name]):
             levels[name].sort()
+        elif order and name in order:
+            levels[name].sort(key=order[name].index)
         masks[name] = [np.array([v == level for v in column]) for level in levels[name]]
     # Level averages are comparable only if other factors are balanced within every level.
     for i, first in enumerate(names):
@@ -70,7 +79,12 @@ def analyse_levels(
             float(mask.sum()) * (average - grand) ** 2
             for mask, average in zip(masks[name], averages, strict=True)
         )
-        best = int(np.argmax(averages))
+        highest = max(averages)
+        ties = [
+            level
+            for level, average in zip(levels[name], averages, strict=True)
+            if highest - average <= _SAME * max(1.0, abs(highest))
+        ]
         factors.append(
             {
                 "name": name,
@@ -80,16 +94,29 @@ def analyse_levels(
                         levels[name], averages, masks[name], strict=True
                     )
                 ],
-                "delta": max(averages) - min(averages),
-                "best": levels[name][best],
+                "delta": highest - min(averages),
+                "best": ties[0],
+                # Levels that share the highest ratio; empty if there is only one.
+                "ties": ties if len(ties) > 1 else [],
             }
         )
         df = len(averages) - 1
         used += df
         rows.append({"source": name, "df": df, "ss": ss, "ms": ss / df})
-    order = sorted(factors, key=lambda factor: -factor["delta"])
     for factor in factors:
-        factor["rank"] = order.index(factor) + 1
+        factor["rank"] = 1 + sum(other["delta"] > factor["delta"] + _SAME for other in factors)
+    # Among tied levels, prefer a combination that was actually tested.
+    tested = next(
+        (
+            row
+            for row in settings
+            if all(row[f["name"]] in (f["ties"] or [f["best"]]) for f in factors)
+        ),
+        None,
+    )
+    if tested:
+        for factor in factors:
+            factor["best"] = tested[factor["name"]]
 
     error_df = n - 1 - used
     error_ss = max(total - sum(row["ss"] for row in rows), 0.0)
@@ -134,6 +161,6 @@ def analyse_levels(
             # Additive prediction: every factor contributes its own gain over the average.
             "signal_to_noise": grand + sum(level["signal_to_noise"] - grand for level in chosen),
             "mean": base + sum(level["mean"] - base for level in chosen),
-            "tested": best in settings,
+            "tested": tested is not None,
         },
     }

@@ -13,9 +13,9 @@ import numpy as np
 from app.models import Analysis
 from app.services.prediction import FittedModel
 from app.statistics.regression import BLEND
+from app.statistics.significance import ALPHA, is_significant
 
-RULES_VERSION = "1.2.0"
-ALPHA = 0.05
+RULES_VERSION = "1.3.0"
 WEAK_PREDICTION = 0.5  # predicted R² below this: too little of the variation is explained
 OVERFIT_GAP = 0.2  # adjusted minus predicted R²
 FEW_DF = 3
@@ -76,9 +76,9 @@ class Interpreter:
             for row in rows
             if row["source"] not in SUMMARY_ROWS and row["p"] is not None
         }
-        self.significant = [name for name, p in self.tested.items() if p < ALPHA]
+        self.significant = [name for name, p in self.tested.items() if is_significant(p)]
         self._reliability()
-        if self.model_row["p"] is not None and self.model_row["p"] < ALPHA:
+        if is_significant(self.model_row["p"]):
             self.model = FittedModel(self.analysis)
             blend = self.model.blend
             self.components = blend.components if blend else []
@@ -134,7 +134,7 @@ class Interpreter:
             )
             self.steps.append("核對輸入的數據是否為實測值。")
             return
-        if p >= ALPHA:
+        if not is_significant(p):
             self._say(
                 "problem",
                 f"模型整體未達統計顯著（{_p(p)}）：觀察到的差異可能只是試驗誤差。"
@@ -207,7 +207,7 @@ class Interpreter:
             if not lack.get("pure_error"):
                 self.steps.append("加做獨立重複的拌次，以估計試驗誤差並檢查模型形式。")
             return
-        if row["p"] >= ALPHA:
+        if not is_significant(row["p"]):
             self._say("good", f"失適性不顯著（{_p(row['p'])}），沒有證據顯示模型形式不合適。")
             return
         self._say(
@@ -232,7 +232,7 @@ class Interpreter:
                 ("normality", "殘差可能不符合常態分布"),
                 ("equal_variance", "變異可能隨預測值改變"),
             )
-            if checks[key] and checks[key]["p"] < ALPHA
+            if checks[key] and is_significant(checks[key]["p"])
         ]
         if failed:
             self._say("caution", f"{'；'.join(failed)}，p 值與預測區間可能不準。")

@@ -1,6 +1,6 @@
 # 試驗報告
 
-在設計頁的「報告」頁籤產生。每次同時產生內容相同的 Word 與 PDF。
+在設計頁的「報告」頁籤產生。每次同時產生內容相同的 Word、PDF 與 HTML。HTML 是單一檔案，可離線用瀏覽器開啟，版面隨手機或電腦調整，並可旋轉反應曲面；列印時只印出靜態圖。新增 HTML 之前產生的舊報告只有 Word 與 PDF，需要時請重新產生。
 
 ## 內容
 
@@ -32,7 +32,7 @@ Word 檔下載後可以編輯，修改過的檔案就不再是系統保存的版
 | POST | `/reports` | 產生報告（編輯者以上） |
 | GET | `/reports?design_id=DSN-0001` | 列出報告 |
 | GET | `/reports/{report_id}` | 查詢報告與檔案雜湊 |
-| GET | `/reports/{report_id}/files/{docx 或 pdf}` | 下載檔案 |
+| GET | `/reports/{report_id}/files/{docx、pdf 或 html}` | 下載檔案 |
 
 `analysis_ids`、`signal_ids`、`optimization_ids`、`confirmation_ids` 省略時採用最新紀錄，`[]` 表示不納入。
 

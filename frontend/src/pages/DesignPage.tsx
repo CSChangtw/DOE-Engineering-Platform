@@ -41,7 +41,11 @@ export function DesignPage({ id, tab }: { id: string; tab: string }) {
         ]}
       />
       {tab === 'runs' && (
-        <Card title="試驗組合" note="請依試驗順序進行，順序已隨機化時不要自行重排。">
+        <Card title="試驗組合" note={
+            data.method_id === 'D00'
+              ? '試驗順序是登錄時的順序；輸入數據時請對應相同的配比。'
+              : '請依試驗順序進行，順序已隨機化時不要自行重排。'
+          }>
           <RunTable runs={data.design_matrix} factors={data.factors} />
           <Warnings items={data.warnings} />
           <DesignDetails details={data.details} />

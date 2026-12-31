@@ -28,6 +28,7 @@ from scipy import stats
 from app.doe_engine.errors import DOEError
 from app.doe_engine.rank import model_rank
 from app.doe_engine.scheffe import scheffe_matrix, scheffe_terms
+from app.statistics.significance import is_significant
 
 MAX_COLUMNS = 200
 # Polynomial models by name; a mixture's models are in scheffe.py.
@@ -340,7 +341,7 @@ def fit_model(
         )
         if pure_ms is None:
             lack_of_fit["note"] = "重複拌次的數值完全相同，無法執行失適性檢定。"
-        elif lack_of_fit["lack_of_fit"]["p"] < 0.05:
+        elif is_significant(lack_of_fit["lack_of_fit"]["p"]):
             warnings.append("失適性顯著（p < 0.05）：模型形式可能不足以描述數據。")
 
     # --- Coefficients ---

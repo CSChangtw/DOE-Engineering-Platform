@@ -157,3 +157,36 @@ test('binder proportions and process factors are studied in one design', async (
   await app.button('試算').click()
   await expect(page.getByRole('alert')).toHaveCount(0)
 })
+
+test('a finished experiment is entered from its level numbers', async ({ app, page }) => {
+  const project = await app.project(
+    { name: '水膠比', levels: [0.24, 0.22, 0.2] },
+    { name: '砂率', unit: '%', levels: [32, 34, 36] },
+  )
+  await app.open(`projects/${project}/new-design`)
+  await app.field('設計方法').selectOption('D00')
+  await expect(app.field('整組重複次數')).toHaveCount(0)
+  await app.field('試驗配比').fill('序號\t水膠比\t砂率/%\n1\t1\t1\n2\t1\t4')
+  await page.getByText('填的是水準代號').click()
+  await app.button('預覽設計').click()
+  await expect(page.getByRole('alert')).toContainText('第 2 組的「砂率」填「4」')
+  const pairs = [1, 2, 3].flatMap((a) => [1, 2, 3].map((b) => `${a}\t${b}`))
+  await app.field('試驗配比').fill(pairs.join('\n'))
+  await app.button('預覽設計').click()
+  await expect(page.getByRole('heading', { name: '共 9 次試驗' })).toBeVisible()
+  await expect(page.locator('tbody tr').first()).toHaveText(/1登錄的組合0\.2432/)
+  await expect(page.locator('tbody tr').last()).toHaveText(/9登錄的組合0\.236/)
+  await app.expectNoSidewaysScroll()
+  await app.button('確認並保存設計').click()
+  await expect(page.getByRole('heading', { name: '登錄的既有試驗' })).toBeVisible()
+
+  const design = page.url().match(/DSN-\d+/)![0]
+  // The amount of sand makes no difference, and the lowest two ratios are equally good.
+  await app.measure(design, (mix) => (mix['水膠比'] > 0.23 ? 100 : 110))
+  await app.open(`designs/${design}/analysis`)
+  await page.reload()
+  await app.button('計算 S/N 比').click()
+  await expect(page).toHaveURL(/signals\/SNR-/)
+  await expect(page.getByRole('cell', { name: '0.2、0.22（並列）' })).toBeVisible()
+  await expect(page.getByRole('cell', { name: '無差異' })).toBeVisible()
+})

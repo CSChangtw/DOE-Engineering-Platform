@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field
 
 from app.schemas.base import RequestModel
 
-ReportFormat = Literal["docx", "pdf"]
+ReportFormat = Literal["docx", "pdf", "html"]
 
 
 class ReportCreate(RequestModel):

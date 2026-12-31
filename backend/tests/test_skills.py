@@ -15,7 +15,7 @@ from app.agents.skill_checks import check, examples, listed_options, run_table
 from app.agents.skills import next_version, shipped
 from app.db.session import init_db, make_engine
 from app.doe_engine.base import DesignRequest
-from app.doe_engine.registry import ENGINES, generate_design, resolve_method
+from app.doe_engine.registry import ENGINES, RECORDED, generate_design, resolve_method
 from app.models import AgentTask, Skill, SkillVersion
 from tests.fake_ai import use
 from tests.helpers import fails, ok
@@ -58,10 +58,10 @@ def test_text_never_changes_without_a_new_version():
 
 
 def test_every_method_has_a_skill():
-    assert {method_of(skill) for skill in DESIGN.values()} == set(ENGINES)
+    assert {method_of(skill) for skill in DESIGN.values()} == set(ENGINES) - {RECORDED}
     text = shipped()["doe-method-selection"].text
     lines = re.findall(r"^- `(\w+)`（([\w-]+)）：", text, re.MULTILINE)
-    assert {resolve_method(method) for method, _ in lines} == set(ENGINES)
+    assert {resolve_method(method) for method, _ in lines} == set(ENGINES) - {RECORDED}
     for method, name in lines:
         assert method_of(DESIGN[name]) == resolve_method(method)
 

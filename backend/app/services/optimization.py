@@ -15,6 +15,7 @@ from app.optimization.formula import parse_formula
 from app.optimization.search import Problem, best_point, pareto_front
 from app.schemas.optimization import Criterion, FactorLimit
 from app.services.prediction import FittedModel
+from app.statistics.significance import is_significant
 
 OPTIMIZATION_VERSION = "1.3.0"
 MAX_COMBINATIONS = 200
@@ -382,6 +383,6 @@ def model_warnings(label: str, analysis: Analysis) -> list[str]:
     if predicted is not None and predicted < 0.5:
         warnings.append(f"「{label}」的預測 R² 只有 {predicted:.2f}，預測能力不足。")
     lack = (result.get("lack_of_fit") or {}).get("lack_of_fit")
-    if lack and lack["p"] is not None and lack["p"] < 0.05:
+    if lack and is_significant(lack["p"]):
         warnings.append(f"「{label}」的失適性顯著，模型形式可能不足以描述數據。")
     return warnings

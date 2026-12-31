@@ -7,7 +7,7 @@ from app.doe_engine.errors import DOEError
 from app.models import Design
 from app.statistics.signal_to_noise import analyse_levels
 
-METHODS = ("D01", "D02", "D03")
+METHODS = ("D00", "D01", "D02", "D03")
 
 
 def analyse_signal(
@@ -17,14 +17,14 @@ def analyse_signal(
     if design.method_id not in METHODS:
         raise DOEError(
             "DOE_METHOD_NOT_SUPPORTED",
-            "S/N 比分析只適用於田口、全因子與部分因子設計。",
+            "S/N 比分析只適用於田口、全因子、部分因子設計與登錄的既有試驗。",
             method=design.method_id,
         )
     warnings = []
     planned = {
         json.dumps(run.actual, sort_keys=True): run.actual
         for run in design.runs
-        if run.point_type == "factorial"
+        if run.point_type in ("factorial", "recorded")
     }
     batches: dict[str, list[dict[str, Any]]] = {key: [] for key in planned}
     centers = 0
@@ -73,7 +73,17 @@ def analyse_signal(
         warnings.append("設計有區集；區集之間的差異會計入 S/N 比的變異。")
 
     names = [factor["name"] for factor in design.factors]
-    result = analyse_levels(names, list(planned.values()), groups, goal)
+    # Text levels are shown in the order the user listed them, not the random run order.
+    order = {f["name"]: f["levels"] for f in design.factors if f.get("type") == "categorical"}
+    result = analyse_levels(names, list(planned.values()), groups, goal, order)
+    for factor in result["factors"]:
+        if len(factor["ties"]) == len(factor["levels"]):
+            warnings.append(f"「{factor['name']}」各水準的 S/N 比相同，不能據此選擇水準。")
+        elif factor["ties"]:
+            tied = "、".join(x if isinstance(x, str) else f"{x:g}" for x in factor["ties"])
+            warnings.append(
+                f"「{factor['name']}」的 {tied} 並列最佳，請依成本或施工性選擇。"
+            )
     if not result["anova"][-2]["df"]:
         warnings.append("沒有誤差自由度，無法做 F 檢定；請以變異量（Δ）與貢獻率判斷。")
     if design.method_id != "D01":

@@ -1,10 +1,13 @@
 import hashlib
+import html
 import io
+import json
 import re
 
 import pytest
 from docx import Document
 from pypdf import PdfReader
+from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
 from app.models import ReportFile
@@ -29,7 +32,7 @@ def pdf_text(content):
 
 def download(client, report_id):
     files = {}
-    for kind in ("docx", "pdf"):
+    for kind in ("docx", "pdf", "html"):
         response = client.get(f"reports/{report_id}/files/{kind}")
         assert response.status_code == 200
         assert response.headers["content-disposition"].endswith(f'"{report_id}.{kind}"')
@@ -221,3 +224,50 @@ def test_table_widths_favour_long_text():
     table = Table(None, ["#順序", "原因"], [[1, "很長的說明" * 10]])
     assert table.numeric == [True, False] and table.columns == ["順序", "原因"]
     assert table.widths()[1] > 3 * table.widths()[0]
+
+
+def html_text(content):
+    page = re.sub(r"<(script|style)\b.*?</\1>", "", content.decode(), flags=re.DOTALL)
+    return html.unescape(re.sub(r"<[^>]+>", "", page))
+
+
+def test_html_holds_the_same_content_and_the_surface(client, complete):
+    ok(client.post("reports", json={"design_id": "DSN-0001"}), 201)
+    word, _, files = download(client, "RPT-0001")
+    text = html_text(files["html"])
+    for line in word.splitlines():
+        assert line in text, line
+    page = files["html"].decode()
+    data = json.loads(re.search(r'<script type="application/json">(.*?)</script>', page)[1])
+    result = ok(client.post("analysis/ANL-0001/surface", json={"x": "水膠比", "y": "強塑劑"}))
+    grid = data["z"]
+    if data["labels"][0] != "水膠比":
+        grid = [list(row) for row in zip(*grid, strict=True)]
+    for shown, row in zip(grid, result["predicted"], strict=True):
+        assert shown == [None if v is None else pytest.approx(v, rel=1e-4) for v in row]
+    assert data["labels"][2] == "抗壓強度（28 天）（MPa）"
+    # Nothing is loaded from elsewhere.
+    assert not re.search(r"""(src|href)=["'](?!data:|#)""", page)
+
+
+def test_html_does_not_run_names(client, project):
+    bad = "</script><script>alert(1)</script>"
+    for name in (bad, "<img src=x onerror=alert(1)>"):
+        ok(client.post(f"projects/{project}/factors", json={"name": name, "low": 0, "high": 1}), 201)
+    made = ok(client.post("designs", json={"project_id": project, "method": "ccd"}), 201)
+    rows = [{"run_order": r["run_order"], "batch": "1", "specimen": "1", "value": 10 + i % 3}
+            for i, r in enumerate(made["design_matrix"])]
+    ok(client.post("responses/import", json={"design_id": "DSN-0001", "response": bad, "rows": rows}), 201)
+    ok(client.post("analysis", json={"design_id": "DSN-0001", "response": bad}), 201)
+    ok(client.post("reports", json={"design_id": "DSN-0001", "title": bad}), 201)
+    page = client.get("reports/RPT-0001/files/html").content.decode()
+    assert "<script>alert" not in page and "<img src=x" not in page
+    assert page.count("<script") == page.count("</script>") == 2  # the values and the viewer
+
+
+def test_older_reports_have_no_html(client, engine, complete):
+    ok(client.post("reports", json={"design_id": "DSN-0001"}), 201)
+    with engine.begin() as connection:
+        connection.execute(delete(ReportFile.__table__).where(ReportFile.format == "html"))
+    fails(client.get("reports/RPT-0001/files/html"), 404, "DOE_NOT_FOUND")
+    assert client.get("reports/RPT-0001/files/pdf").status_code == 200

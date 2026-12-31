@@ -20,7 +20,7 @@ from app.api.ids import get_by_public_id, public_id
 from app.api.outdated import outdated_notes
 from app.doe_engine.constraints import parse_constraint
 from app.doe_engine.errors import DOEError
-from app.doe_engine.registry import resolve_method
+from app.doe_engine.registry import RECORDED, resolve_method
 from app.models import (
     Analysis,
     Confirmation,
@@ -349,7 +349,16 @@ def _recommend(session: Session, project: Project, body: RecommendInput) -> Read
     return Reading("依研究目的比較設計方法", result)
 
 
+def _check_method(method: str) -> None:
+    if resolve_method(method) == RECORDED:
+        raise DOEError(
+            "DOE_METHOD_NOT_SUPPORTED",
+            "既有試驗的配比必須由使用者在網頁的「產生新設計」登錄，AI 不可代填。",
+        )
+
+
 def _preview(session: Session, project: Project, body: PreviewInput) -> Reading:
+    _check_method(body.method)
     request = DesignCreate(
         project_id=public_id(Project, project.id), **body.model_dump(exclude_unset=True)
     )
@@ -459,6 +468,7 @@ def _add_constraint(session: Session, project: Project, body: dict[str, Any]):
 
 
 def _propose_design(session: Session, project: Project, body: ProposeDesign) -> Proposal:
+    _check_method(body.method)
     factors = designs._project_factors(session, project)
     if body.factor_names is not None:
         unknown = sorted(set(body.factor_names) - {factor["name"] for factor in factors})
@@ -660,7 +670,7 @@ def _propose_report(session: Session, project: Project, body: ProposeReport) -> 
     _in_project(session, project, Design, body.design_id)
     title = f"，標題「{body.title}」" if body.title else ""
     return Proposal(
-        f"產生 {body.design_id} 的 Word 與 PDF 報告{title}",
+        f"產生 {body.design_id} 的 Word、PDF 與 HTML 報告{title}",
         ReportCreate(**body.model_dump()).model_dump(),
         topic=body.design_id,
     )
@@ -723,7 +733,7 @@ TOOLS = {
             "提出要登錄的確認試驗實際配比，與預定不同的數值必須出現在使用者的訊息中。" + PENDING,
             ProposeMixes, _propose_mixes, _add_mixes,
         ),
-        Tool("propose_report", "提出要產生的 Word 與 PDF 報告，內容為該設計最新的紀錄。" + PENDING,
+        Tool("propose_report", "提出要產生的 Word、PDF 與 HTML 報告，內容為該設計最新的紀錄。" + PENDING,
              ProposeReport, _propose_report, _create_report),
     )
 }

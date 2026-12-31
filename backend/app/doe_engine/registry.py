@@ -8,6 +8,7 @@ from app.doe_engine.full_factorial import FullFactorialEngine
 from app.doe_engine.mixture import MixtureEngine
 from app.doe_engine.optimal import PolynomialRegressionEngine
 from app.doe_engine.orthogonal_regression import OrthogonalRegressionEngine
+from app.doe_engine.recorded import RecordedEngine
 from app.doe_engine.response_surface import ResponseSurfaceEngine
 from app.doe_engine.taguchi import TaguchiEngine
 from app.doe_engine.uniform import UniformEngine
@@ -24,6 +25,9 @@ METHODS = {
     "D09": "box_behnken",
     "D10": "central_composite",
 }
+# Runs entered by the user. Not one of the design methods: nothing is generated.
+RECORDED = "D00"
+NAMES = {RECORDED: "recorded"} | METHODS
 
 ENGINES: dict[str, DesignEngine] = {
     engine.method_id: engine
@@ -38,11 +42,12 @@ ENGINES: dict[str, DesignEngine] = {
         ResponseSurfaceEngine(),
         BoxBehnkenEngine(),
         CentralCompositeEngine(),
+        RecordedEngine(),
     )
 }
 
 # Method names used by the SRS API examples.
-_ALIASES = {"bbd": "D09", "ccd": "D10"} | {name: key for key, name in METHODS.items()}
+_ALIASES = {"bbd": "D09", "ccd": "D10"} | {name: key for key, name in NAMES.items()}
 
 
 def list_methods():
@@ -65,6 +70,7 @@ def generate_design(method: str, request: DesignRequest) -> DesignResult:
 
     D05, D06 and D07 choose their points inside the constraints. The points of the other methods
     are fixed; leaving some out would destroy the properties the method is used for.
+    Recorded runs are facts, so those outside the limits are only pointed out.
     """
     engine = ENGINES[resolve_method(method)]
     if len(request.constraints) > MAX_CONSTRAINTS:
@@ -77,8 +83,14 @@ def generate_design(method: str, request: DesignRequest) -> DesignResult:
     if active:
         points = {tuple(run["actual"].items()): run["actual"] for run in result.runs}.values()
         bad = [point for point in points if not feasible(active, point)]
-        if bad:
-            broken = [c.label for c in active if not all(c.holds(point) for point in bad)]
+        broken = [c.label for c in active if not all(c.holds(point) for point in bad)]
+        if bad and engine.method_id == RECORDED:
+            warnings.append(
+                f"有 {len(bad)} 種登錄的組合不符合限制「{'」「'.join(broken)}」；"
+                "反應曲面與最佳化只考慮符合限制的範圍。"
+            )
+            result.metadata["outside_constraints"] = len(bad)
+        elif bad:
             raise DOEError(
                 "DOE_INFEASIBLE_DESIGN",
                 f"有 {len(bad)} 種試驗組合不符合限制「{'」「'.join(broken)}」，"
