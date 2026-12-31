@@ -13,6 +13,7 @@ from matplotlib.figure import Figure
 
 from app.doe_engine.errors import DOEError
 from app.models import Analysis, SignalAnalysis
+from app.reporting.document import Surface
 from app.reporting.fonts import font_files
 from app.services.prediction import response_surface
 
@@ -119,8 +120,8 @@ def surface_pairs(analysis: Analysis) -> list[tuple[str, str]]:
 
 def surfaces(
     analysis: Analysis, labels: dict[str, str], quantity: str
-) -> tuple[bytes, list[dict[str, Any]], list[str | None]] | None:
-    """Contour plots, with the factors held fixed and, in mixtures, the balance of each.
+) -> tuple[bytes, list[dict[str, Any]], list[str | None], list[Surface]] | None:
+    """Contour plots, with the factors held fixed, the balance (in mixtures) and values of each.
 
     None if every combination in all of the plots would break a constraint.
     """
@@ -156,6 +157,10 @@ def surfaces(
         _png(figure),
         [result["fixed"] for result in results],
         [result["balance"] for result in results],
+        [
+            Surface((labels[x], labels[y], quantity), r["x"], r["y"], r["predicted"])
+            for (x, y), r in zip(pairs, results, strict=True)
+        ],
     )
 
 

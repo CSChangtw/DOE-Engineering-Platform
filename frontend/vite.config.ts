@@ -8,5 +8,5 @@ export default defineConfig({
   plugins: [react()],
   server: { proxy },
   preview: { proxy },
-  build: { chunkSizeWarningLimit: 1600 }, // Plotly is one large, lazily loaded chunk
+  build: { chunkSizeWarningLimit: 1900 }, // Plotly is two large, lazily loaded chunks
 })

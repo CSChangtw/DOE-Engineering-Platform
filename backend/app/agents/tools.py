@@ -670,7 +670,7 @@ def _propose_report(session: Session, project: Project, body: ProposeReport) -> 
     _in_project(session, project, Design, body.design_id)
     title = f"，標題「{body.title}」" if body.title else ""
     return Proposal(
-        f"產生 {body.design_id} 的 Word 與 PDF 報告{title}",
+        f"產生 {body.design_id} 的 Word、PDF 與 HTML 報告{title}",
         ReportCreate(**body.model_dump()).model_dump(),
         topic=body.design_id,
     )
@@ -733,7 +733,7 @@ TOOLS = {
             "提出要登錄的確認試驗實際配比，與預定不同的數值必須出現在使用者的訊息中。" + PENDING,
             ProposeMixes, _propose_mixes, _add_mixes,
         ),
-        Tool("propose_report", "提出要產生的 Word 與 PDF 報告，內容為該設計最新的紀錄。" + PENDING,
+        Tool("propose_report", "提出要產生的 Word、PDF 與 HTML 報告，內容為該設計最新的紀錄。" + PENDING,
              ProposeReport, _propose_report, _create_report),
     )
 }

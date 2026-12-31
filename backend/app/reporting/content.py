@@ -640,7 +640,7 @@ class Report:
         if len(coding) >= 2:
             plots = charts.surfaces(analysis, labels, with_unit(name, unit))
         if plots:
-            png, fixed, balances = plots
+            png, fixed, balances, values = plots
             held = [
                 f"{'左中右'[i] if len(fixed) == 3 else '左右'[i]}圖固定 {self._settings(f)}"
                 if len(fixed) > 1
@@ -656,7 +656,8 @@ class Report:
                 caption += "。" + "；".join(held)
             if more:
                 caption += f"。只列影響最大的 {len(fixed)} 組因子，另有 {more} 組未列出"
-            self.add(Figure(caption + ("。不可行的配方留白。" if balances[0] else "。離試驗點太遠的區域留白。"), png))
+            caption += "。不可行的配方留白。" if balances[0] else "。離試驗點太遠的區域留白。"
+            self.add(Figure(caption, png, values))
         self._surface_reading(name, unit, result)
         if "diagnostics" in result:
             diagnostics = result["diagnostics"]

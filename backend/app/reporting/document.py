@@ -56,9 +56,20 @@ class Table:
 
 
 @dataclass
+class Surface:
+    """Values of a response surface, for formats in which the reader can turn it."""
+
+    labels: tuple[str, str, str]
+    x: list[float]
+    y: list[float]
+    z: list[list[float | None]]
+
+
+@dataclass
 class Figure:
     caption: str
     png: bytes
+    surfaces: list[Surface] = field(default_factory=list)
 
 
 @dataclass

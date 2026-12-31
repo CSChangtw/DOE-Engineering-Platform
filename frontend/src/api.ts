@@ -547,7 +547,7 @@ export interface Report {
   title: string
   created_at: string
   created_by: string | null
-  files: { format: 'docx' | 'pdf'; size: number; sha256: string }[]
+  files: { format: 'docx' | 'pdf' | 'html'; size: number; sha256: string }[]
 }
 
 export interface ConfirmationSummary {

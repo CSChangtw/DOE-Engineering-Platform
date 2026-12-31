@@ -1,4 +1,4 @@
-import { statSync } from 'node:fs'
+import { readFileSync, statSync } from 'node:fs'
 import { expect, SLAG, strength, test, WB } from './app'
 
 test('run an analysis and read its result', async ({ app, page }) => {
@@ -67,7 +67,7 @@ test('make and download a report', async ({ app, page }) => {
   await app.open(`designs/${design}/report`)
   await app.button('產生報告').click()
   await expect(page.getByText(/已產生 RPT-/)).toBeVisible({ timeout: 30_000 })
-  for (const kind of ['Word', 'PDF']) {
+  for (const kind of ['Word', 'PDF', 'HTML']) {
     const download = page.waitForEvent('download')
     await page.getByRole('link', { name: new RegExp(`^下載 RPT-\\d+ ${kind}$`) }).click()
     expect(statSync(await (await download).path()).size).toBeGreaterThan(10_000)
@@ -104,4 +104,51 @@ test('a screening design with center points can be analysed as offered', async (
   await expect(app.field('模型')).toHaveValue('linear')
   await app.button('執行分析').click()
   await expect(page.getByRole('heading', { name: '變異數分析（ANOVA）' })).toBeVisible()
+})
+
+test('the response surface turns in 3D, also under the HTTPS security policy', async ({ app, page }) => {
+  const policy = readFileSync('Caddyfile', 'utf8').match(/Content-Security-Policy "(.+)"/)![1]
+  await page.route('**/*', async (route) => {
+    if (route.request().resourceType() !== 'document') return route.fallback()
+    const response = await route.fetch()
+    await route.fulfill({ response, headers: { ...response.headers(), 'content-security-policy': policy } })
+  })
+  const { analysis } = await app.analysed(WB, SLAG)
+  await app.open(`analysis/${analysis}`)
+  await page.reload()
+  const card = app.card('反應曲面：抗壓強度預測值')
+  await card.scrollIntoViewIfNeeded()
+  await app.field('圖形').selectOption('solid')
+  const scene = card.locator('.gl-container canvas').first()
+  await expect(scene).toBeVisible()
+  await expect(card.locator('.contourlayer')).toHaveCount(0)
+
+  const chart = card.locator('[role=img]')
+  const camera = () =>
+    chart.evaluate((node) => {
+      const { eye } = (node as unknown as { _fullLayout: { scene: { camera: { eye: Record<string, number> } } } })._fullLayout.scene.camera
+      return [eye.x, eye.y, eye.z].map((value) => Math.round(value * 100) / 100)
+    })
+  const start = await camera()
+  const box = (await scene.boundingBox())!
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(box.x + box.width / 2 + 150, box.y + box.height / 2 + 20, { steps: 8 })
+  await page.mouse.up()
+  await expect.poll(camera).not.toEqual(start)
+  const turned = await camera()
+  // Swapping the axes redraws the data and keeps the angle.
+  await app.field('橫軸').selectOption('爐石粉')
+  await expect.poll(() => chart.evaluate((node) => (node as unknown as { layout: { scene: { xaxis: { title: { text: string } } } } }).layout.scene.xaxis.title.text)).toContain('爐石粉')
+  expect(await camera()).toEqual(turned)
+  await app.button('恢復視角').click()
+  await expect.poll(camera).toEqual(start)
+  // Over the chart the wheel still scrolls the page.
+  await page.evaluate(() => scrollBy(0, -200))
+  const from = await page.evaluate(() => scrollY)
+  await page.mouse.wheel(0, 100)
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(from)
+  await app.expectNoSidewaysScroll()
+  await app.field('圖形').selectOption('flat')
+  await expect(card.locator('.contourlayer path, .heatmaplayer image').first()).toBeAttached()
 })

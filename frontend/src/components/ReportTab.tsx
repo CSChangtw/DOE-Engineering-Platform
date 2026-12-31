@@ -21,6 +21,8 @@ interface Records {
   confirmations: ConfirmationSummary[]
 }
 
+const FORMATS = { docx: 'Word', pdf: 'PDF', html: 'HTML' }
+
 export function ReportTab({ design }: { design: Design }) {
   const id = design.design_id
   const loaded = useLoad(id, async () => {
@@ -59,9 +61,9 @@ export function ReportTab({ design }: { design: Design }) {
                       className="button small"
                       href={fileUrl(`reports/${report.report_id}/files/${file.format}`)}
                       download
-                      aria-label={`下載 ${report.report_id} ${file.format === 'pdf' ? 'PDF' : 'Word'}`}
+                      aria-label={`下載 ${report.report_id} ${FORMATS[file.format]}`}
                     >
-                      {file.format === 'pdf' ? 'PDF' : 'Word'}
+                      {FORMATS[file.format]}
                     </a>
                   ))}
                 </span>
@@ -143,7 +145,7 @@ function ReportForm(props: { designId: string; records: Records; reload: () => P
   return (
     <Card
       title="產生報告"
-      note="同時產生 Word 與 PDF，內容包含設計、實測數據、統計分析、最佳化、確認試驗、更正紀錄與版本追溯。"
+      note="同時產生 Word、PDF 與 HTML，內容包含設計、實測數據、統計分析、最佳化、確認試驗、更正紀錄與版本追溯。HTML 版可離線用瀏覽器開啟，反應曲面可以旋轉。"
     >
       <form
         onSubmit={(event) => {

@@ -26,6 +26,7 @@ from app.models import (
 from app.reporting.content import STATUS, Measurement, ReportData, age
 from app.reporting.content import Report as ReportContent
 from app.reporting.pdf import render_pdf
+from app.reporting.web import render_web
 from app.reporting.word import render_word
 from app.schemas.report import ReportCreate, ReportFileRead, ReportFormat, ReportRead
 from app.services.responses import fetch, responses_query
@@ -35,6 +36,7 @@ router = APIRouter(prefix="/reports", tags=["reports"])
 _MEDIA = {
     "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     "pdf": "application/pdf",
+    "html": "text/html; charset=utf-8",
 }
 
 
@@ -94,7 +96,7 @@ def _measurements(session: SessionDep, design: Design) -> list[Measurement]:
 
 @router.post("", status_code=201)
 def create_report(body: ReportCreate, session: SessionDep) -> ReportRead:
-    """Issue a report as Word and PDF. It is stored and does not follow later changes."""
+    """Issue a report as Word, PDF and HTML. It is stored and does not follow later changes."""
     design = get_by_public_id(session, Design, body.design_id)
     project = session.get(Project, design.project_id)
 
@@ -195,7 +197,7 @@ def create_report(body: ReportCreate, session: SessionDep) -> ReportRead:
     session.add(row)
     session.flush()  # the files show the report number
     code = public_id(Report, row.id)
-    for kind, render in (("docx", render_word), ("pdf", render_pdf)):
+    for kind, render in (("docx", render_word), ("pdf", render_pdf), ("html", render_web)):
         file = render(content, code)
         session.add(
             ReportFile(
@@ -227,7 +229,9 @@ def get_report(report_id: str, session: SessionDep) -> ReportRead:
 @router.get("/{report_id}/files/{format}", response_class=Response)
 def download_report(report_id: str, format: ReportFormat, session: SessionDep) -> Response:
     row = get_by_public_id(session, Report, report_id)
-    file = next(file for file in row.files if file.format == format)
+    file = next((file for file in row.files if file.format == format), None)
+    if file is None:  # reports issued before the format existed
+        raise DOEError("DOE_NOT_FOUND", "這份報告沒有此格式，請重新產生報告。")
     return Response(
         file.content,
         media_type=_MEDIA[format],

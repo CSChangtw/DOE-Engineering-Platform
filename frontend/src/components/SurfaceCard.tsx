@@ -1,10 +1,19 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import type { Data } from 'plotly.js'
 import { post, type Analysis, type Design, type Setting, type Surface } from '../api'
 import { num, withUnit } from '../format'
 import { useLoad } from '../hooks'
-import { Chart, escapeText } from './Chart'
+import { Chart, escapeText, type View } from './Chart'
 import { Card, ErrorBox, Field, Loading } from './ui'
+
+const SCENE_AXIS = { gridcolor: '#d5d5d5', zeroline: false, showbackground: false, showspikes: false }
+
+function canDraw3D(): boolean {
+  const context = document.createElement('canvas').getContext('webgl')
+  // Browsers allow few of these at once, so give it back.
+  context?.getExtension('WEBGL_lose_context')?.loseContext()
+  return context !== null
+}
 
 const BLUES = ['#cce3fd', '#9dc8f7', '#6aabf1', '#338ced', '#2370cd', '#1757ac', '#0e3d7e']
 
@@ -15,6 +24,11 @@ export function SurfaceCard({ analysis, design }: { analysis: Analysis; design: 
   const [fixed, setFixed] = useState<Record<string, Setting>>({})
   const mixture = analysis.result.mixture
   const limits = analysis.result.constraints
+  const [solid, setSolid] = useState(false)
+  const [supported] = useState(canDraw3D)
+  // A new value puts the camera back; otherwise the reader's angle stays when the data change.
+  const [view, setView] = useState(1)
+  const angle = useRef<View>(null)
   const rest = names.filter((name) => name !== axes.x && name !== axes.y)
   // Only components can make up the rest of the total.
   const components = mixture ? (mixture.components ?? names) : []
@@ -36,25 +50,56 @@ export function SurfaceCard({ analysis, design }: { analysis: Analysis; design: 
   const chart = useMemo(() => {
     if (!surface.data) return null
     const { x, y, predicted } = surface.data
+    const colorscale = BLUES.map((color, i) => [i / (BLUES.length - 1), color])
+    const hovertemplate =
+      `預測值 <b>%{z:.4~g}</b><br>${escapeText(axes.x)} %{x:.4~g}` +
+      `<br>${escapeText(axes.y)} %{y:.4~g}<extra></extra>`
+    if (solid) {
+      const plot = {
+        type: 'surface',
+        x,
+        y,
+        z: predicted,
+        colorscale,
+        hovertemplate,
+        showscale: false, // the upright axis shows the values
+        contours: { x: { highlight: false }, y: { highlight: false }, z: { show: true, color: '#ffffff', width: 1, highlight: false } },
+        lighting: { ambient: 0.75, diffuse: 0.5, specular: 0.05 },
+      } as unknown as Data
+      // Step back on phones, where the chart is narrower than high.
+      const back = window.innerWidth < 600 ? 1.7 : 1
+      const layout = {
+        margin: { l: 0, r: 0, t: 0, b: 0 },
+        uirevision: view,
+        scene: {
+          dragmode: 'turntable' as const,
+          aspectmode: 'manual' as const,
+          aspectratio: { x: 1, y: 1, z: 0.7 },
+          camera: { eye: { x: -1.35 * back, y: -1.35 * back, z: 0.8 * back }, center: { x: 0, y: 0, z: -0.12 } },
+          xaxis: { ...SCENE_AXIS, title: { text: escapeText(xName) } },
+          yaxis: { ...SCENE_AXIS, title: { text: escapeText(yName) } },
+          zaxis: { ...SCENE_AXIS, title: { text: '預測值' } },
+        },
+      }
+      return { data: [plot], layout }
+    }
     const contour = {
       type: 'contour',
       x,
       y,
       z: predicted,
-      colorscale: BLUES.map((color, i) => [i / (BLUES.length - 1), color]),
+      colorscale,
+      hovertemplate,
       contours: { coloring: 'heatmap', showlabels: false },
       line: { color: '#ffffff', width: 1 },
       colorbar: { title: { text: '預測值' }, thickness: 14, outlinewidth: 0 },
-      hovertemplate:
-        `預測值 <b>%{z:.4~g}</b><br>${escapeText(axes.x)} %{x:.4~g}` +
-        `<br>${escapeText(axes.y)} %{y:.4~g}<extra></extra>`,
     } as unknown as Data
     const layout = {
       xaxis: { title: { text: escapeText(xName) }, showgrid: false },
       yaxis: { title: { text: escapeText(yName) }, showgrid: false },
     }
     return { data: [contour], layout }
-  }, [surface.data, axes.x, axes.y, xName, yName])
+  }, [surface.data, axes.x, axes.y, xName, yName, solid, view])
 
   const axisSelect = (axis: 'x' | 'y', other: 'x' | 'y') => (
     <select
@@ -94,6 +139,14 @@ export function SurfaceCard({ analysis, design }: { analysis: Analysis; design: 
       }這是模型預測值，不是實測值，採用前請做確認試驗。`}
     >
       <div className="form">
+        <Field label="圖形">
+          <select value={solid ? 'solid' : 'flat'} onChange={(event) => setSolid(event.target.value === 'solid')}>
+            <option value="flat">等高線圖</option>
+            <option value="solid" disabled={!supported}>
+              3D 曲面（可旋轉）{!supported && '：此瀏覽器不支援'}
+            </option>
+          </select>
+        </Field>
         <Field label="橫軸">{axisSelect('x', 'y')}</Field>
         <Field label="縱軸">{axisSelect('y', 'x')}</Field>
         {balance && spare.length > 1 && (
@@ -132,7 +185,24 @@ export function SurfaceCard({ analysis, design }: { analysis: Analysis; design: 
         })}
       </div>
       {chart ? (
-        <Chart {...chart} label={`${label}等高線圖`} height={440} />
+        <>
+          <Chart
+            {...chart}
+            key={solid ? 'solid' : 'flat'}
+            solid={solid}
+            view={angle}
+            label={`${label}${solid ? ' 3D 曲面圖' : '等高線圖'}`}
+            height={440}
+          />
+          {solid && (
+            <div className="actions">
+              <button type="button" className="small" onClick={() => setView(view + 1)}>
+                恢復視角
+              </button>
+              <span className="note">用滑鼠或手指拖曳旋轉；點選曲面可看數值。</span>
+            </div>
+          )}
+        </>
       ) : surface.error ? (
         <ErrorBox error={surface.error} />
       ) : (
